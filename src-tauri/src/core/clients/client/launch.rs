@@ -540,6 +540,13 @@ impl Client {
             ));
         }
 
+        if !self.wants_jdk8() {
+            cmd.arg("--add-opens").arg("java.base/jdk.internal.misc=ALL-UNNAMED");
+            cmd.arg("--add-opens").arg("java.base/java.lang=ALL-UNNAMED");
+            cmd.arg("--add-opens").arg("java.base/java.io=ALL-UNNAMED");
+            cmd.arg("--add-opens").arg("jdk.unsupported/sun.misc=ALL-UNNAMED");
+        }
+
         let actual_main_class = if self.client_type == ClientType::Forge {
             "net.minecraft.launchwrapper.Launch".to_string()
         } else if self.meta.is_custom && self.client_type == ClientType::Fabric {
