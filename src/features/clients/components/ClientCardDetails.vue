@@ -81,13 +81,28 @@ const handleScreenshotClick = (event: MouseEvent, index: number) => {
                                     :src="screenshot"
                                     :alt="`${client.name} screenshot ${index + 1}`"
                                     class="w-full h-36 object-cover transition-all duration-200 group-hover:scale-105"
-                                    @error="
+                                    @load="
                                         ($event.target as HTMLImageElement)
                                             .closest('.screenshot-container')
-                                            ?.setAttribute(
-                                                'style',
-                                                'display:none'
-                                            )
+                                            ?.setAttribute('style', '')
+                                    "
+                                    @error="
+                                        const container = ($event.target as HTMLImageElement)
+                                            .closest('.screenshot-container');
+                                        if (container) {
+                                            container.setAttribute('style', 'display:none');
+                                        }
+                                        if (clientDetails?.screenshot_urls) {
+                                            const idx = clientDetails.screenshot_urls.indexOf(screenshot);
+                                            if (idx !== -1) {
+                                                const updated = {
+                                                    ...clientDetails,
+                                                    screenshot_urls: [...clientDetails.screenshot_urls],
+                                                };
+                                                updated.screenshot_urls.splice(idx, 1);
+                                                emit('update:client-details', updated);
+                                            }
+                                        }
                                     "
                                 />
                                 <div
