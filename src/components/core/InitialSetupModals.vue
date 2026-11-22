@@ -22,6 +22,7 @@ import {
     HeartHandshake,
 } from "@lucide/vue";
 import AnimatedSlider from "@shared/components/ui/AnimatedSlider.vue";
+import AnimatedDropdown from "@shared/components/ui/AnimatedDropdown.vue";
 import { invoke } from "@tauri-apps/api/core";
 
 const props = defineProps({
@@ -413,24 +414,18 @@ onMounted(async () => {
                                     :class="{ 'mr-9': animateLanguage }"
                                 >
                                     <Languages class="w-5 h-5 text-primary" />
-                                    <select
-                                        v-model="selectedLanguage"
-                                        @change="
-                                            handleLanguageChange(
-                                                selectedLanguage
-                                            )
+                                    <AnimatedDropdown
+                                        :modelValue="selectedLanguage"
+                                        :options="
+                                            availableLanguages.map((lang) => ({
+                                                value: lang.code,
+                                                label: lang.nativeName,
+                                            }))
                                         "
+                                        direction="auto"
+                                        @change="handleLanguageChange"
                                         @click="stopLanguageCycling"
-                                        class="select select-bordered select-sm bg-base-100 min-w-0 w-auto transition-all duration-300 hover:scale-105"
-                                    >
-                                        <option
-                                            v-for="lang in availableLanguages"
-                                            :key="lang.code"
-                                            :value="lang.code"
-                                        >
-                                            {{ lang.nativeName }}
-                                        </option>
-                                    </select>
+                                    />
                                 </div>
 
                                 <div
