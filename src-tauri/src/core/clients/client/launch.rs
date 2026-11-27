@@ -472,7 +472,7 @@ impl Client {
             }
         }
 
-        if !self.meta.is_custom && self.client_type != ClientType::Forge && !is_legacy_vanilla {
+        if !self.no_agents && !self.meta.is_custom && self.client_type != ClientType::Forge && !is_legacy_vanilla {
             if !self.has_bytebuddy_experimental_arg() {
                 cmd.arg("-Dnet.bytebuddy.experimental=true");
             }

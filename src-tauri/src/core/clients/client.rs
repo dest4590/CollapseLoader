@@ -302,6 +302,8 @@ pub struct Client {
     #[serde(default)]
     pub java_version: Option<String>,
     #[serde(default)]
+    pub no_agents: bool,
+    #[serde(default)]
     pub lwjgl_version: Option<String>,
     #[serde(default, alias = "no_fabric_api")]
     pub disable_fabric_api: bool,

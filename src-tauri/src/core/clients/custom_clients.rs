@@ -29,6 +29,8 @@ pub struct CustomClient {
     #[serde(default)]
     pub java_version: Option<String>,
     #[serde(default)]
+    pub no_agents: bool,
+    #[serde(default)]
     pub lwjgl_version: Option<String>,
 }
 
@@ -59,6 +61,7 @@ impl CustomClient {
             client_type: ClientType::Default,
             viaversion: None,
             java_version: None,
+            no_agents: false,
             lwjgl_version: None,
         }
     }
@@ -102,6 +105,7 @@ impl CustomClient {
             natives_path: self.natives_path.clone(),
             viaversion: self.viaversion.clone(),
             java_version: self.java_version.clone(),
+            no_agents: self.no_agents,
             lwjgl_version: self.lwjgl_version.clone(),
             disable_fabric_api: false,
         }
