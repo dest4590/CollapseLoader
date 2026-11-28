@@ -1,3 +1,5 @@
+#![recursion_limit = "256"]
+
 use crate::core::app_runtime::{
     DeepLinkAction, DeepLinkDeduplicator, StartupMetadata, StartupRuntime, TrayMenuAction,
 };
