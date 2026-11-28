@@ -284,7 +284,9 @@ pub fn run() {
                 app.deep_link().on_open_url(move |event| {
                     handle_deep_link_url(&handle, event.urls()[0].to_string(), true);
                 });
-                app.deep_link().register_all()?;
+                if let Err(err) = app.deep_link().register_all() {
+                    log_warn!("Failed to register deep links: {}", err);
+                }
             }
 
             let args: Vec<String> = std::env::args().collect();
