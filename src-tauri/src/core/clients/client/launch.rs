@@ -8,6 +8,7 @@ use std::{
 #[allow(unused_imports)]
 use std::os::unix::process::CommandExt;
 
+use sysinfo::{MemoryRefreshKind, RefreshKind, System};
 use tokio::{
     io::{AsyncBufReadExt, BufReader},
     process::Command,
@@ -25,10 +26,11 @@ use crate::core::{
     utils::{
         globals::{
             AGENT_FILE, AGENT_OVERLAY_FOLDER, ARM64_SUFFIX, ASSETS_FABRIC_FOLDER, ASSETS_FOLDER,
-            IS_AARCH64, IS_LINUX, IS_MACOS, IS_WINDOWS, LEGACY_SUFFIX, LIBRARIES_121_FOLDER,
-            LINUX_SUFFIX, MACOS_SUFFIX, NATIVES_FOLDER, NATIVES_LEGACY_LINUX_FOLDER,
-            NATIVES_MACOS_ARM64_FOLDER, NATIVES_MACOS_FOLDER, NATIVES_VA1_8_9_LINUX_FOLDER,
-            NATIVES_VA1_8_9_MACOS_FOLDER, NATIVES_VA1_8_9_WINDOWS_FOLDER, PATH_SEPARATOR,
+            COLLAPSE_PROXY_FILE, IS_AARCH64, IS_LINUX, IS_MACOS, IS_WINDOWS, LEGACY_SUFFIX,
+            LIBRARIES_121_FOLDER, LINUX_SUFFIX, MACOS_SUFFIX, NATIVES_FOLDER,
+            NATIVES_LEGACY_LINUX_FOLDER, NATIVES_MACOS_ARM64_FOLDER, NATIVES_MACOS_FOLDER,
+            NATIVES_VA1_8_9_LINUX_FOLDER, NATIVES_VA1_8_9_MACOS_FOLDER,
+            NATIVES_VA1_8_9_WINDOWS_FOLDER, PATH_SEPARATOR,
         },
         helpers::emit_to_main_window,
         process::force_high_performance_gpu,
@@ -46,6 +48,25 @@ struct LaunchIdentity {
     user_type: &'static str,
 }
 
+fn clamp_ram_to_total(ram_mb: u32, total_mb: u32) -> u32 {
+    if total_mb == 0 {
+        ram_mb
+    } else {
+        ram_mb.min(total_mb)
+    }
+}
+
+fn clamp_ram_to_system(ram_mb: u32) -> u32 {
+    let mut system = System::new_with_specifics(
+        RefreshKind::nothing().with_memory(MemoryRefreshKind::nothing().with_ram()),
+    );
+    system.refresh_memory();
+    let Ok(total_mb) = u32::try_from(system.total_memory() / 1024 / 1024) else {
+        return ram_mb;
+    };
+    clamp_ram_to_total(ram_mb, total_mb)
+}
+
 impl Client {
     #[cfg(target_os = "linux")]
     fn has_nvidia_gpu() -> bool {
@@ -58,14 +79,10 @@ impl Client {
             .unwrap_or(false)
     }
 
-    fn append_new_instance_separator(&self) {
+    fn reset_logs_for_new_instance(&self) {
         let mut logs = CLIENT_LOGS.lock().unwrap_or_else(|e| e.into_inner());
         let client_logs = logs.entry(self.id).or_default();
-        if !client_logs.is_empty() {
-            client_logs.push("-------------------------------------------".to_string());
-            client_logs.push("--- New Instance Started ---".to_string());
-            client_logs.push("-------------------------------------------".to_string());
-        }
+        client_logs.clear();
     }
 
     async fn prepare_launch_prerequisites(
@@ -141,6 +158,10 @@ impl Client {
         }
 
         let root = DATA.root_dir.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some((_, folder)) = self.lwjgl336_natives_requirement() {
+            return root.join(folder);
+        }
+
         let use_legacy_layout = self.is_legacy_client() || (!self.meta.is_new && IS_WINDOWS);
 
         if self.uses_modern_libraries() {
@@ -327,7 +348,7 @@ impl Client {
             Analytics::send_client_analytics(self.id, &options.user_token);
         }
 
-        self.append_new_instance_separator();
+        self.reset_logs_for_new_instance();
         let crash_report_token = options.user_token.clone();
 
         let app_handle = options.app_handle.clone();
@@ -366,6 +387,7 @@ impl Client {
         let classpath = self.build_classpath()?;
 
         let (analytics, irc, lang, ram_mb) = self.get_launch_settings();
+        let ram_mb = clamp_ram_to_system(ram_mb);
 
         let identity = self.resolve_launch_identity().await?;
 
@@ -396,6 +418,24 @@ impl Client {
 
         cmd.current_dir(&client_folder);
 
+        let game_proxy_config = SETTINGS.lock().ok().and_then(|settings| {
+            settings.game_proxy_enabled.value.then(|| {
+                crate::core::network::game_proxy::GameProxyConfig {
+                    proxy_type: settings.game_proxy_type.value.clone(),
+                    proxy_host: settings.game_proxy_host.value.clone(),
+                    proxy_port: settings.game_proxy_port.value,
+                    username: settings.game_proxy_username.value.clone(),
+                    password: settings.game_proxy_password.value.clone(),
+                }
+            })
+        });
+        let game_proxy_tunnel = match game_proxy_config {
+            Some(config) => Some(
+                crate::core::network::game_proxy::start_game_proxy_tunnel(config, client_id)
+                    .await?,
+            ),
+            None => None,
+        };
         if self.wants_jdk8() {
             cmd.arg("-Xverify:none");
         }
@@ -453,7 +493,7 @@ impl Client {
             }
         }
 
-        if !self.meta.is_custom && self.client_type != ClientType::Forge && !is_legacy_vanilla {
+        if !self.no_agents && !self.meta.is_custom && self.client_type != ClientType::Forge && !is_legacy_vanilla {
             if !self.has_bytebuddy_experimental_arg() {
                 cmd.arg("-Dnet.bytebuddy.experimental=true");
             }
@@ -465,6 +505,35 @@ impl Client {
         }
 
         self.apply_java_args(&mut cmd);
+        if let Some(tunnel) = &game_proxy_tunnel {
+            cmd.arg(format!(
+                "-javaagent:{}={}",
+                agent_overlay_path.join(COLLAPSE_PROXY_FILE).display(),
+                tunnel.local_port()
+            ));
+            add_log_line(
+                client_id,
+                format!(
+                    "CollapseProxy agent configured: SOCKS{} {}:{}; waiting for a game connection.",
+                    if SETTINGS
+                        .lock()
+                        .is_ok_and(|settings| settings.game_proxy_type.value == "socks4")
+                    {
+                        "4"
+                    } else {
+                        "5"
+                    },
+                    SETTINGS
+                        .lock()
+                        .map(|settings| settings.game_proxy_host.value.clone())
+                        .unwrap_or_default(),
+                    SETTINGS
+                        .lock()
+                        .map(|settings| settings.game_proxy_port.value)
+                        .unwrap_or_default()
+                ),
+            );
+        }
 
         if is_legacy_vanilla && self.wants_jdk8() {
             cmd.arg("-XX:+UseG1GC");
@@ -490,6 +559,13 @@ impl Client {
                 PATH_SEPARATOR,
                 agent_overlay_path.display()
             ));
+        }
+
+        if !self.wants_jdk8() {
+            cmd.arg("--add-opens").arg("java.base/jdk.internal.misc=ALL-UNNAMED");
+            cmd.arg("--add-opens").arg("java.base/java.lang=ALL-UNNAMED");
+            cmd.arg("--add-opens").arg("java.base/java.io=ALL-UNNAMED");
+            cmd.arg("--add-opens").arg("jdk.unsupported/sun.misc=ALL-UNNAMED");
         }
 
         let actual_main_class = if self.client_type == ClientType::Forge {
@@ -534,6 +610,8 @@ impl Client {
         let mut child = cmd
             .spawn()
             .map_err(|e| format!("Failed to spawn process: {e}"))?;
+        let process_id = child.id();
+        Client::register_running_process(client_id, process_id, options.is_custom);
 
         let secure_command =
             Self::redact_sensitive_command(&format!("{cmd:#?}"), &identity.access_token);
@@ -573,6 +651,7 @@ impl Client {
         }
 
         tokio::spawn(async move {
+            let _game_proxy_tunnel = game_proxy_tunnel;
             match child.wait().await {
                 Ok(status) => {
                     let msg = format!("Process finished with status: {status}");
@@ -629,6 +708,16 @@ impl Client {
                     );
                 }
             }
+            if _game_proxy_tunnel
+                .as_ref()
+                .is_some_and(|tunnel| !tunnel.was_used())
+            {
+                add_log_line(
+                    client_id,
+                    "Minecraft exited without using the configured proxy tunnel. The game may have ignored the Java SOCKS properties.".to_string(),
+                );
+            }
+            Client::unregister_running_process(client_id, process_id, options.is_custom);
         });
 
         Ok(())
@@ -757,5 +846,22 @@ pub fn lower_nofile_in_parent() {
                 std::io::Error::last_os_error()
             );
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::clamp_ram_to_total;
+
+    #[test]
+    fn ram_is_capped_at_system_total() {
+        assert_eq!(clamp_ram_to_total(16_384, 8_192), 8_192);
+        assert_eq!(clamp_ram_to_total(4_096, 8_192), 4_096);
+        assert_eq!(clamp_ram_to_total(8_192, 4_096), 4_096);
+    }
+
+    #[test]
+    fn unknown_system_memory_keeps_requested_ram() {
+        assert_eq!(clamp_ram_to_total(16_384, 0), 16_384);
     }
 }

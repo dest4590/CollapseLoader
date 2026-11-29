@@ -5,6 +5,7 @@ import { open } from "@tauri-apps/plugin-dialog";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { useToast } from "@shared/composables/useToast";
 import { useI18n } from "vue-i18n";
+import AnimatedDropdown from "@shared/components/ui/AnimatedDropdown.vue";
 import { useCustomClientVersions } from "../composables/useCustomClientVersions";
 
 const { addToast } = useToast();
@@ -31,16 +32,21 @@ const form = reactive({
     clientType: "default",
     viaversion: "",
     javaVersion: "",
+    lwjglVersion: "",
 });
 
 const VIA_VERSIONS = ["5.3.0", "5.7.1", "5.9.1", "5.11.0"];
 const DEFAULT_VIAVERSION = "5.9.1";
 const JAVA_VERSIONS = ["8", "21", "25"];
 const DEFAULT_JAVA_VERSION = "8";
+const LWJGL_VERSIONS = ["3.2.2", "3.3.6"];
+const DEFAULT_LWJGL_VERSION = "3.2.2";
 
 const isVersion18 = computed(() => form.version === "1.8.9");
+const isVersion1165 = computed(() => form.version === "1.16.5");
 const isDefaultType = computed(() => form.clientType === "default");
 const showViaSelect = computed(() => isDefaultType.value && isVersion18.value);
+const showLwjglSelect = computed(() => isVersion1165.value);
 
 const isDragging = ref(false);
 let unlistenDrop: (() => void) | null = null;
@@ -251,6 +257,7 @@ const handleSubmit = async () => {
             clientType: form.clientType,
             viaversion: form.viaversion || null,
             javaVersion: form.javaVersion || null,
+            lwjglVersion: form.lwjglVersion || null,
         });
 
         Object.assign(form, {
@@ -266,6 +273,7 @@ const handleSubmit = async () => {
             clientType: "default",
             viaversion: "",
             javaVersion: "",
+            lwjglVersion: "",
         });
 
         emit("client-added");
@@ -320,19 +328,14 @@ const handleSubmit = async () => {
                         *</span
                     >
                 </label>
-                <select
+                <AnimatedDropdown
                     v-model="form.version"
-                    class="select select-bordered w-full"
-                    :class="{ 'select-error': errors.version }"
+                    :options="availableVersions.map((v) => ({ value: v, label: v }))"
+                    width="100%"
+                    field-size
+                    :error="!!errors.version"
                     :disabled="versionsLoading"
-                >
-                    <option v-if="versionsLoading" value="" disabled selected>
-                        {{ t("common.loading") }}...
-                    </option>
-                    <option v-for="v in availableVersions" :key="v" :value="v">
-                        {{ v }}
-                    </option>
-                </select>
+                />
                 <label v-if="errors.version" class="label">
                     <span class="label-text-alt text-error">{{
                         errors.version
@@ -373,35 +376,35 @@ const handleSubmit = async () => {
                         $t("modals.add_custom_client_modal.viaversion_label")
                     }}</span>
                 </label>
-                <select
+                <AnimatedDropdown
                     v-model="form.viaversion"
-                    class="select select-bordered"
-                >
-                    <option value="">
-                        {{
-                            $t(
-                                "modals.add_custom_client_modal.default_option",
+                    :options="[
+                        {
+                            value: '',
+                            label: $t(
+                                'modals.add_custom_client_modal.default_option',
                                 { value: DEFAULT_VIAVERSION }
-                            )
-                        }}
-                    </option>
-                    <option v-for="v in VIA_VERSIONS" :key="v" :value="v">
-                        {{
-                            $t(
-                                "modals.add_custom_client_modal.viaversion_option",
+                            ),
+                        },
+                        ...VIA_VERSIONS.map((v) => ({
+                            value: v,
+                            label: $t(
+                                'modals.add_custom_client_modal.viaversion_option',
                                 {
                                     version: v,
                                     default:
                                         v === DEFAULT_VIAVERSION
                                             ? $t(
-                                                  "modals.add_custom_client_modal.default_suffix"
+                                                  'modals.add_custom_client_modal.default_suffix'
                                               )
-                                            : "",
+                                            : '',
                                 }
-                            )
-                        }}
-                    </option>
-                </select>
+                            ),
+                        })),
+                    ]"
+                    width="100%"
+                    field-size
+                />
                 <label class="label">
                     <span class="label-text-alt text-base-content/60">
                         {{
@@ -417,41 +420,85 @@ const handleSubmit = async () => {
                         $t("modals.add_custom_client_modal.java_version_label")
                     }}</span>
                 </label>
-                <select
+                <AnimatedDropdown
                     v-model="form.javaVersion"
-                    class="select select-bordered"
-                >
-                    <option value="">
-                        {{
-                            $t(
-                                "modals.add_custom_client_modal.default_option",
+                    :options="[
+                        {
+                            value: '',
+                            label: $t(
+                                'modals.add_custom_client_modal.default_option',
                                 { value: DEFAULT_JAVA_VERSION }
-                            )
-                        }}
-                    </option>
-                    <option v-for="v in JAVA_VERSIONS" :key="v" :value="v">
-                        {{
-                            $t(
-                                "modals.add_custom_client_modal.java_version_option",
+                            ),
+                        },
+                        ...JAVA_VERSIONS.map((v) => ({
+                            value: v,
+                            label: $t(
+                                'modals.add_custom_client_modal.java_version_option',
                                 {
                                     version: v,
                                     default:
                                         v === DEFAULT_JAVA_VERSION
                                             ? $t(
-                                                  "modals.add_custom_client_modal.default_suffix"
+                                                  'modals.add_custom_client_modal.default_suffix'
                                               )
-                                            : "",
+                                            : '',
                                 }
-                            )
-                        }}
-                    </option>
-                </select>
+                            ),
+                        })),
+                    ]"
+                    width="100%"
+                    field-size
+                />
                 <label class="label">
                     <span class="label-text-alt text-base-content/60">
                         {{
                             $t(
                                 "modals.add_custom_client_modal.java_version_hint"
                             )
+                        }}
+                    </span>
+                </label>
+            </div>
+
+            <div class="form-control" v-if="showLwjglSelect">
+                <label class="label">
+                    <span class="label-text">{{
+                        $t("modals.add_custom_client_modal.lwjgl_version_label")
+                    }}</span>
+                </label>
+                <AnimatedDropdown
+                    v-model="form.lwjglVersion"
+                    :options="[
+                        {
+                            value: '',
+                            label: $t(
+                                'modals.add_custom_client_modal.default_option',
+                                { value: DEFAULT_LWJGL_VERSION }
+                            ),
+                        },
+                        ...LWJGL_VERSIONS.map((v) => ({
+                            value: v,
+                            label: $t(
+                                'modals.add_custom_client_modal.lwjgl_version_option',
+                                {
+                                    version: v,
+                                    default:
+                                        v === DEFAULT_LWJGL_VERSION
+                                            ? $t(
+                                                  'modals.add_custom_client_modal.default_suffix'
+                                              )
+                                            : '',
+                                }
+                            ),
+                        })),
+                    ]"
+                    width="100%"
+                    field-size
+                />
+                <label class="label">
+                    <span class="label-text-alt text-base-content/60">
+                        {{
+                            $t("modals.add_custom_client_modal.lwjgl_version_hint")
                         }}
                     </span>
                 </label>
@@ -514,20 +561,21 @@ const handleSubmit = async () => {
                         $t("modals.add_custom_client_modal.client_type")
                     }}</span>
                 </label>
-                <select
+                <AnimatedDropdown
                     v-model="form.clientType"
-                    class="select select-bordered w-full"
-                >
-                    <option value="default">
-                        {{
-                            $t(
-                                "modals.add_custom_client_modal.client_type_vanilla"
-                            )
-                        }}
-                    </option>
-                    <option value="fabric">Fabric</option>
-                    <option value="forge">Forge</option>
-                </select>
+                    :options="[
+                        {
+                            value: 'default',
+                            label: $t(
+                                'modals.add_custom_client_modal.client_type_vanilla'
+                            ),
+                        },
+                        { value: 'fabric', label: 'Fabric' },
+                        { value: 'forge', label: 'Forge' },
+                    ]"
+                    width="100%"
+                    field-size
+                />
                 <label class="label">
                     <span class="label-text-alt opacity-60">{{
                         $t("modals.add_custom_client_modal.client_type_hint")

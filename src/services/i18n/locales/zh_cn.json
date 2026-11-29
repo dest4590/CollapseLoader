@@ -1,4 +1,4 @@
-﻿{
+{
     "reports": {
         "title": "举报 {name}",
         "description": "如果有人违反规则或发布恶意/有害内容，请向我们举报。",
@@ -308,7 +308,10 @@
             "java_version_option": "Java {version}{default}",
             "java_version_hint": "默认：Java 8。仅当您的客户端支持时才切换到 Java 21。",
             "default_option": "默认 ({value})",
-            "default_suffix": "（默认）"
+            "default_suffix": "（默认）",
+            "lwjgl_version_label": "LWJGL 版本（仅限 1.16.5）",
+            "lwjgl_version_option": "LWJGL {version}{default}",
+            "lwjgl_version_hint": "默认：LWJGL 3.2.2。如果你的 1.16.5 客户端需要更新的原生库，请选择 3.3.6。"
         },
         "edit_custom_client_modal": {
             "java_version_label": "Java 版本（仅限 1.8.9）",
@@ -331,7 +334,9 @@
             "validate_name": "名称为必填项",
             "validate_version": "版本为必填项",
             "validate_main_class": "主类为必填项",
-            "update_failed": "更新客户端失败：{error}"
+            "update_failed": "更新客户端失败：{error}",
+            "lwjgl_version_label": "LWJGL 版本（仅限 1.16.5）",
+            "lwjgl_version_hint": "默认：LWJGL 3.2.2。如果你的 1.16.5 客户端需要更新的原生库，请选择 3.3.6。"
         },
         "delete_custom_client_confirm_modal": {
             "title": "删除自定义客户端",
@@ -467,6 +472,9 @@
         "blocked": "已屏蔽",
         "loading": "正在加载...",
         "ok": "确定",
+        "minimize": "最小化",
+        "maximize": "最大化",
+        "restore": "还原",
         "close": "关闭",
         "save": "保存",
         "browse": "浏览",
@@ -911,6 +919,24 @@
         "sync": "云同步",
         "accounts": "账户",
         "skin": "皮肤",
+        "proxy": "Minecraft 代理",
+        "proxy_description": "为 Minecraft 游戏连接配置 SOCKS 代理。",
+        "proxy_scope_note": "此设置仅作用于已启动的游戏，可用于连接任意服务器。启动器 API、身份验证和皮肤请求仍为直连。",
+        "proxy_enabled": "启动游戏时使用代理",
+        "proxy_type": "代理协议",
+        "proxy_host": "代理地址",
+        "proxy_port": "代理端口",
+        "proxy_username": "用户名",
+        "proxy_password": "密码",
+        "proxy_runtime_connected": "游戏已通过代理连接",
+        "proxy_runtime_error": "游戏代理错误",
+        "proxy_test_title": "测试到 Minecraft 服务器的代理连接",
+        "proxy_test_server": "测试服务器",
+        "proxy_test": "测试代理",
+        "proxy_test_success": "代理已与服务器建立 TCP 连接。",
+        "proxy_test_failed": "无法通过代理连接：",
+        "proxy_error_ruleset": "代理规则拒绝了此连接。请向代理服务提供商确认允许访问的目标地址。",
+        "proxy_test_invalid_server": "请输入服务器地址和 1 到 65535 之间的端口。",
         "skin_title": "Minecraft 皮肤",
         "skin_description": "无需离开 CollapseLoader 即可更改 Microsoft 账户的皮肤。",
         "skin_account": "账户",
@@ -931,8 +957,8 @@
         "skin_load_failed": "加载皮肤失败：{error}",
         "skin_choose_file_failed": "选择文件失败：{error}",
         "skin_choose_file_first": "请先选择 PNG 文件。",
-        "skin_no_microsoft_account": "添加 Microsoft 账户以管理皮肤。",
-        "skin_no_microsoft_account_hint": "离线账户无法使用自定义皮肤。请在账户选项卡中添加 Microsoft 账户。",
+        "skin_no_microsoft_account": "请使用正版账户登录",
+        "skin_no_microsoft_account_hint": "管理皮肤需要正版 Microsoft 账户。离线账户不受支持。请在“账户”选项卡中添加账户。",
         "skin_default_skin": "默认皮肤",
         "skin_capes": "披风",
         "skin_capes_empty": "此账户没有任何披风。",
@@ -1041,6 +1067,8 @@
         "auto_hide_sidebar": "自动隐藏侧边栏",
         "disable_server_ads": "禁用服务器广告",
         "irc_chat": "IRC 聊天",
+        "chat_reply_notifications": "聊天回复通知",
+        "chat_reply_notifications_desc": "当有人回复您的消息时通知并播放声音。",
         "save_flags_failed": "保存标志失败：{error}",
         "change_root": {
             "title": "更改数据文件夹",
@@ -1311,6 +1339,8 @@
         "fetch_failed": "获取新闻失败：{error}",
         "fetch_failed_toast": "加载新闻失败",
         "new": "新",
+        "feed_regular": "常规新闻",
+        "feed_devlogs": "开发日志",
         "time": {},
         "search_placeholder": "搜索新闻...",
         "mark_all_read": "标记全部为已读",
@@ -1502,7 +1532,13 @@
         "downloading": "正在下载",
         "extracting": "正在解压",
         "download_complete": "下载完成",
-        "installation_complete": "安装完成"
+        "installation_complete": "安装完成",
+        "paused": "已暂停",
+        "pause": "暂停",
+        "resume": "继续",
+        "pause_all": "全部暂停",
+        "resume_all": "全部继续",
+        "waiting_network": "等待网络…"
     },
     "login": "您需要登录您的帐户。",
     "notifications": {

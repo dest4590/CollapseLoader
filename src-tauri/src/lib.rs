@@ -1,3 +1,5 @@
+#![recursion_limit = "256"]
+
 use crate::core::app_runtime::{
     DeepLinkAction, DeepLinkDeduplicator, StartupMetadata, StartupRuntime, TrayMenuAction,
 };
@@ -133,6 +135,7 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_fs::init())
+        .plugin(tauri_plugin_clipboard_manager::init())
         .plugin(tauri_plugin_deep_link::init())
         .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
             if let Some(url) = args.iter().find(|a| a.starts_with("collapseloader://")) {
@@ -243,6 +246,9 @@ pub fn run() {
             // utils commands
             commands::utils::change_data_folder,
             commands::utils::cancel_download,
+            commands::utils::pause_download,
+            commands::utils::resume_download,
+            commands::utils::get_download_states,
             commands::utils::decode_base64,
             commands::utils::encode_base64,
             commands::utils::get_api_url,
@@ -262,6 +268,8 @@ pub fn run() {
             commands::utils::record_launch,
             // network commands
             commands::network::api_request,
+            commands::game_proxy::get_game_proxy_status,
+            commands::game_proxy::test_game_proxy,
             commands::network::fetch_cached_image,
             commands::network::get_network_history,
             commands::network::clear_network_history,
@@ -278,7 +286,9 @@ pub fn run() {
                 app.deep_link().on_open_url(move |event| {
                     handle_deep_link_url(&handle, event.urls()[0].to_string(), true);
                 });
-                app.deep_link().register_all()?;
+                if let Err(err) = app.deep_link().register_all() {
+                    log_warn!("Failed to register deep links: {}", err);
+                }
             }
 
             let args: Vec<String> = std::env::args().collect();

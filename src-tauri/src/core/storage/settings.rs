@@ -150,6 +150,7 @@ define_settings! {
         discord_rpc_enabled: bool = (true, true),
         optional_telemetry: bool = (true, true),
         irc_chat: bool = (true, true),
+        chat_reply_notifications: bool = (true, true),
         hash_verify: bool = (true, true),
         sync_client_settings: bool = (true, true),
         dpi_bypass: bool = (false, true),
@@ -162,6 +163,12 @@ define_settings! {
         start_minimized: bool = (false, true),
         auto_hide_sidebar: bool = (false, true),
         disable_server_ads: bool = (false, true),
+        game_proxy_enabled: bool = (false, false),
+        game_proxy_type: String = ("socks5".to_string(), false),
+        game_proxy_host: String = ("127.0.0.1".to_string(), false),
+        game_proxy_port: u16 = (1080, false),
+        game_proxy_username: String = ("".to_string(), false),
+        game_proxy_password: String = ("".to_string(), false),
     }
 }
 
@@ -181,6 +188,7 @@ pub fn settings_schema() -> Vec<(String, String)> {
         ("dpi_bypass".to_string(), "settings.dpi_bypass".to_string()),
         ("minimize_to_tray_on_launch".to_string(), "settings.minimize_to_tray_on_launch".to_string()),
         ("close_to_tray".to_string(), "settings.close_to_tray".to_string()),
+        ("chat_reply_notifications".to_string(), "settings.chat_reply_notifications".to_string()),
         ("auto_update".to_string(), "settings.auto_update".to_string()),
         ("autostart".to_string(), "settings.autostart".to_string()),
         ("start_minimized".to_string(), "settings.start_minimized".to_string()),

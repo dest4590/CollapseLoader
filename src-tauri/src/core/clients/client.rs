@@ -14,8 +14,8 @@ use crate::core::clients::manager::ClientManager;
 use crate::core::storage::data::{Data, DATA};
 use crate::core::utils::{
     globals::{
-        CUSTOM_CLIENTS_FOLDER, FILE_EXTENSION, IS_LINUX, IS_MACOS, IS_WINDOWS, JDK21_FOLDER,
-        JDK25_FOLDER, JDK8_FOLDER, LIBRARIES_LEGACY_FOLDER, LIBRARIES_LEGACY_ZIP,
+        CUSTOM_CLIENTS_FOLDER, FILE_EXTENSION, IS_AARCH64, IS_LINUX, IS_MACOS, IS_WINDOWS,
+        JDK21_FOLDER, JDK25_FOLDER, JDK8_FOLDER, LIBRARIES_LEGACY_FOLDER, LIBRARIES_LEGACY_ZIP,
         LIBRARIES_VA1_8_9_FOLDER, LIBRARIES_VA1_8_9_VIA511_FOLDER, LIBRARIES_VA1_8_9_VIA511_ZIP,
         LIBRARIES_VA1_8_9_VIA53_FOLDER, LIBRARIES_VA1_8_9_VIA53_ZIP,
         LIBRARIES_VA1_8_9_VIA57_FOLDER, LIBRARIES_VA1_8_9_VIA57_ZIP, LIBRARIES_VA1_8_9_ZIP,
@@ -29,6 +29,12 @@ mod launch;
 pub(crate) mod requirements;
 
 pub static CLIENT_LOGS: std::sync::LazyLock<Mutex<HashMap<u32, Vec<String>>>> =
+    std::sync::LazyLock::new(|| Mutex::new(HashMap::new()));
+
+static RUNNING_CLIENT_COUNTS: std::sync::LazyLock<Mutex<HashMap<(bool, u32), usize>>> =
+    std::sync::LazyLock::new(|| Mutex::new(HashMap::new()));
+#[allow(clippy::type_complexity)]
+static RUNNING_CLIENT_PIDS: std::sync::LazyLock<Mutex<HashMap<(bool, u32), Vec<u32>>>> =
     std::sync::LazyLock::new(|| Mutex::new(HashMap::new()));
 
 pub static REQUIREMENTS_DOWNLOADING: std::sync::LazyLock<Mutex<bool>> =
@@ -148,7 +154,7 @@ fn dir_has_any_jars(dir: &Path, skip_root_mc_version_dirs: bool) -> bool {
     !jars.is_empty()
 }
 
-fn add_log_line(client_id: u32, line: String) {
+pub(crate) fn add_log_line(client_id: u32, line: String) {
     if let Ok(mut logs) = CLIENT_LOGS.lock() {
         if let Some(client_logs) = logs.get_mut(&client_id) {
             client_logs.push(line);
@@ -171,6 +177,7 @@ pub struct Meta {
     pub size: u64,
     pub viaversion: Option<String>,
     pub java_version: Option<String>,
+    pub lwjgl_version: Option<String>,
 }
 
 impl Meta {
@@ -180,6 +187,7 @@ impl Meta {
         client_type: &ClientType,
         viaversion: Option<String>,
         java_version: Option<String>,
+        lwjgl_version: Option<String>,
     ) -> Self {
         let semver = parse_minecraft_version(version).unwrap_or_else(|err| {
             log_error!("Failed to parse version '{}': {}", version, err);
@@ -237,6 +245,7 @@ impl Meta {
             size: 0,
             viaversion,
             java_version,
+            lwjgl_version,
         }
     }
 }
@@ -292,6 +301,10 @@ pub struct Client {
     pub viaversion: Option<String>,
     #[serde(default)]
     pub java_version: Option<String>,
+    #[serde(default)]
+    pub no_agents: bool,
+    #[serde(default)]
+    pub lwjgl_version: Option<String>,
     #[serde(default, alias = "no_fabric_api")]
     pub disable_fabric_api: bool,
 }
@@ -314,6 +327,7 @@ fn default_meta() -> Meta {
         size: 0,
         viaversion: None,
         java_version: None,
+        lwjgl_version: None,
     }
 }
 
@@ -372,6 +386,40 @@ impl Client {
         match v {
             "5.3.0" | "5.7.1" | "5.9.1" | "5.11.0" => v.to_string(),
             _ => "5.9.1".to_string(),
+        }
+    }
+
+    pub(crate) fn wants_lwjgl336(&self) -> bool {
+        self.version == "1.16.5" && self.meta.lwjgl_version.as_deref() == Some("3.3.6")
+    }
+
+    pub(crate) fn lwjgl336_natives_requirement(&self) -> Option<(&'static str, &'static str)> {
+        if !self.wants_lwjgl336() {
+            return None;
+        }
+
+        if IS_LINUX {
+            Some((
+                crate::core::utils::globals::NATIVES_LWJGL336_LINUX_ZIP,
+                crate::core::utils::globals::NATIVES_LWJGL336_LINUX_FOLDER,
+            ))
+        } else if IS_MACOS {
+            if IS_AARCH64 {
+                Some((
+                    crate::core::utils::globals::NATIVES_LWJGL336_MACOS_ARM64_ZIP,
+                    crate::core::utils::globals::NATIVES_LWJGL336_MACOS_ARM64_FOLDER,
+                ))
+            } else {
+                Some((
+                    crate::core::utils::globals::NATIVES_LWJGL336_MACOS_X64_ZIP,
+                    crate::core::utils::globals::NATIVES_LWJGL336_MACOS_X64_FOLDER,
+                ))
+            }
+        } else {
+            Some((
+                crate::core::utils::globals::NATIVES_LWJGL336_WINDOWS_ZIP,
+                crate::core::utils::globals::NATIVES_LWJGL336_WINDOWS_FOLDER,
+            ))
         }
     }
 
@@ -522,13 +570,81 @@ impl Client {
         process::filter_running(clients, |client| &client.filename)
     }
 
+    pub fn register_running_process(client_id: u32, process_id: Option<u32>, is_custom: bool) {
+        let key = (is_custom, client_id);
+        if let Ok(mut running) = RUNNING_CLIENT_COUNTS.lock() {
+            *running.entry(key).or_default() += 1;
+        }
+        if let Some(process_id) = process_id {
+            if let Ok(mut running) = RUNNING_CLIENT_PIDS.lock() {
+                running.entry(key).or_default().push(process_id);
+            }
+        }
+    }
+
+    pub fn unregister_running_process(client_id: u32, process_id: Option<u32>, is_custom: bool) {
+        let key = (is_custom, client_id);
+        if let Ok(mut running) = RUNNING_CLIENT_COUNTS.lock() {
+            if let Some(count) = running.get_mut(&key) {
+                *count -= 1;
+                if *count == 0 {
+                    running.remove(&key);
+                }
+            }
+        }
+        if let Some(process_id) = process_id {
+            if let Ok(mut running) = RUNNING_CLIENT_PIDS.lock() {
+                if let Some(process_ids) = running.get_mut(&key) {
+                    process_ids.retain(|pid| *pid != process_id);
+                    if process_ids.is_empty() {
+                        running.remove(&key);
+                    }
+                }
+            }
+        }
+    }
+
+    pub fn get_tracked_running_client_ids(is_custom: bool) -> Vec<u32> {
+        RUNNING_CLIENT_COUNTS
+            .lock()
+            .map(|running| {
+                running
+                    .keys()
+                    .filter_map(|(custom, id)| (*custom == is_custom).then_some(*id))
+                    .collect()
+            })
+            .unwrap_or_default()
+    }
+
+    pub fn get_tracked_running_process_ids(client_id: u32, is_custom: bool) -> Vec<u32> {
+        RUNNING_CLIENT_PIDS
+            .lock()
+            .ok()
+            .and_then(|running| running.get(&(is_custom, client_id)).cloned())
+            .unwrap_or_default()
+    }
+
     pub fn get_client_folder(&self) -> Result<PathBuf, String> {
         let (folder, _) = self.get_launch_paths()?;
         Ok(folder)
     }
 
     pub fn stop(&self) -> Result<(), String> {
-        process::stop_process_by_filename(&self.filename, &self.name)
+        let process_ids = Self::get_tracked_running_process_ids(self.id, false);
+        if process_ids.is_empty() {
+            return process::stop_process_by_filename(&self.filename, &self.name);
+        }
+
+        let mut stopped = false;
+        for process_id in process_ids {
+            stopped |= process::kill_process(&process_id.to_string(), &self.name)?;
+        }
+
+        if stopped {
+            Ok(())
+        } else {
+            process::stop_process_by_filename(&self.filename, &self.name)
+        }
     }
 
     fn mark_installed(&self, manager: &Arc<Mutex<ClientManager>>, installed: bool) {

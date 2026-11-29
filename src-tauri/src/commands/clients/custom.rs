@@ -1,6 +1,6 @@
 use super::with_custom_client_manager;
 use crate::core::clients::client::{ClientType, LaunchOptions};
-use crate::core::clients::custom_clients::CustomClient;
+use crate::core::clients::{client::Client, custom_clients::CustomClient};
 use crate::core::storage::common::JsonStorage;
 use crate::core::storage::custom_clients::CustomClientUpdate;
 use crate::core::utils::helpers::{emit_to_main_window, hide_main_window};
@@ -63,6 +63,7 @@ pub async fn add_custom_client(
     client_type: ClientType,
     viaversion: Option<String>,
     java_version: Option<String>,
+    lwjgl_version: Option<String>,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
     log_info!("Adding new custom client: '{}'", name);
@@ -96,6 +97,7 @@ pub async fn add_custom_client(
     custom_client.client_type = resolved_client_type;
     custom_client.viaversion = viaversion.filter(|v| !v.is_empty());
     custom_client.java_version = java_version.filter(|v| !v.is_empty());
+    custom_client.lwjgl_version = lwjgl_version.filter(|v| !v.is_empty());
 
     log_debug!("New custom client details: {:?}", custom_client);
     let sync_needed =
@@ -133,6 +135,7 @@ pub fn update_custom_client(
     client_type: Option<ClientType>,
     viaversion: Option<String>,
     java_version: Option<String>,
+    lwjgl_version: Option<String>,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
     log_info!("Updating custom client with ID: {}", id);
@@ -147,6 +150,7 @@ pub fn update_custom_client(
         client_type,
         viaversion,
         java_version,
+        lwjgl_version,
     };
 
     log_debug!("Applying updates to custom client ID {}: {:?}", id, updates);
@@ -208,10 +212,14 @@ pub async fn launch_custom_client(
 #[tauri::command]
 pub async fn get_running_custom_client_ids() -> Vec<u32> {
     let handle = tokio::task::spawn_blocking(|| {
-        CustomClient::get_running_custom_clients()
+        let mut running_ids: Vec<u32> = CustomClient::get_running_custom_clients()
             .iter()
             .map(|client| client.id)
-            .collect()
+            .collect();
+        running_ids.extend(Client::get_tracked_running_client_ids(true));
+        running_ids.sort_unstable();
+        running_ids.dedup();
+        running_ids
     });
 
     handle.await.unwrap_or_else(|e| {

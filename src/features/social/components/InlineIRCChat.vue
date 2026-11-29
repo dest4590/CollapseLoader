@@ -2,11 +2,12 @@
     <div
         v-bind="attrs"
         class="irc-chat flex flex-col bg-base-200 border border-base-300 rounded-lg overflow-hidden transition-all duration-300 ease-out relative mb-6"
-        :class="
+        :class="[
             isExpanded
                 ? 'shadow-lg max-h-95'
-                : 'shadow-sm max-h-17 hover:shadow-md'
-        "
+                : 'shadow-sm max-h-17 hover:shadow-md',
+            isStreamerMode ? 'blur-sm' : ''
+        ]"
     >
         <button
             type="button"
@@ -234,6 +235,7 @@ import {
     AtSign,
     Copy,
 } from "@lucide/vue";
+import { writeText } from "@tauri-apps/plugin-clipboard-manager";
 import { useToast } from "@shared/composables/useToast";
 import { useIrcChat } from "../../../composables/useIrcChat";
 import { useI18n } from "vue-i18n";
@@ -265,6 +267,9 @@ const contextMenu = ref({
 let clickHandlerRef: (() => void) | null = null;
 let keydownHandlerRef: ((e: KeyboardEvent) => void) | null = null;
 const isExpanded = ref(false);
+import { useStreamerMode } from "../useStreamerMode";
+const { isStreamerModeEnabled } = useStreamerMode();
+const isStreamerMode = isStreamerModeEnabled;
 const messagesContainer = ref<HTMLElement | null>(null);
 const { addToast } = useToast();
 const profileIdCache = new Map<string, number>();
@@ -543,7 +548,7 @@ const startPrivateMessage = async () => {
 
 const copyToClipboard = async (text: string) => {
     try {
-        await navigator.clipboard.writeText(text);
+        await writeText(text);
         addToast("Copied to clipboard", "success");
     } catch {
         addToast("Failed to copy", "error");

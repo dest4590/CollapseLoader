@@ -28,6 +28,10 @@ pub struct CustomClient {
     pub viaversion: Option<String>,
     #[serde(default)]
     pub java_version: Option<String>,
+    #[serde(default)]
+    pub no_agents: bool,
+    #[serde(default)]
+    pub lwjgl_version: Option<String>,
 }
 
 impl CustomClient {
@@ -57,6 +61,8 @@ impl CustomClient {
             client_type: ClientType::Default,
             viaversion: None,
             java_version: None,
+            no_agents: false,
+            lwjgl_version: None,
         }
     }
 
@@ -67,6 +73,7 @@ impl CustomClient {
             &self.client_type,
             None,
             self.java_version.clone(),
+            self.lwjgl_version.clone(),
         );
         meta.installed = self.is_installed;
         meta.is_custom = true;
@@ -98,6 +105,8 @@ impl CustomClient {
             natives_path: self.natives_path.clone(),
             viaversion: self.viaversion.clone(),
             java_version: self.java_version.clone(),
+            no_agents: self.no_agents,
+            lwjgl_version: self.lwjgl_version.clone(),
             disable_fabric_api: false,
         }
     }
@@ -150,7 +159,21 @@ impl CustomClient {
     }
 
     pub fn stop(&self) -> Result<(), String> {
-        process::stop_process_by_filename(&self.filename, &self.name)
+        let process_ids = Client::get_tracked_running_process_ids(self.id, true);
+        if process_ids.is_empty() {
+            return process::stop_process_by_filename(&self.filename, &self.name);
+        }
+
+        let mut stopped = false;
+        for process_id in process_ids {
+            stopped |= process::kill_process(&process_id.to_string(), &self.name)?;
+        }
+
+        if stopped {
+            Ok(())
+        } else {
+            process::stop_process_by_filename(&self.filename, &self.name)
+        }
     }
 
     pub fn resolve_libraries_dir(&self) -> PathBuf {

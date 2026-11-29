@@ -12,6 +12,11 @@ const props = defineProps<{
     options: Option[];
     width?: string;
     direction?: "up" | "down" | "auto";
+    disabled?: boolean;
+    fieldSize?: boolean;
+    smallField?: boolean;
+    tinyField?: boolean;
+    error?: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -71,6 +76,8 @@ const updateMenuPosition = () => {
 };
 
 const toggle = async () => {
+    if (props.disabled) return;
+
     if (!isOpen.value) {
         if (!triggerRef.value) {
             isOpen.value = true;
@@ -140,8 +147,15 @@ onBeforeUnmount(() => {
         <button
             ref="triggerRef"
             type="button"
+            :disabled="disabled"
             class="animated-dropdown-trigger"
-            :class="{ open: isOpen }"
+            :class="{
+                open: isOpen,
+                'field-size': fieldSize,
+                'small-field': smallField,
+                'tiny-field': tinyField,
+                error,
+            }"
             @click="toggle"
         >
             <span class="trigger-label">{{ selectedLabel }}</span>
@@ -241,7 +255,52 @@ onBeforeUnmount(() => {
     outline: none;
 }
 
-[data-theme="light"] .animated-dropdown-trigger {
+.animated-dropdown-trigger:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+
+.animated-dropdown-trigger.field-size {
+    height: 2.5rem;
+    min-height: 2.5rem;
+    padding: 0 0.875rem;
+    border: 1px solid
+        color-mix(in oklab, var(--color-base-content) 20%, transparent);
+    border-radius: var(--radius-field, 0.5rem);
+    background: var(--color-base-100);
+    color: var(--color-base-content);
+    font-size: 0.9375rem;
+}
+
+.animated-dropdown-trigger.small-field {
+    height: 2rem;
+    min-height: 2rem;
+    padding: 0 0.5rem;
+    border: 1px solid
+        color-mix(in oklab, var(--color-base-content) 20%, transparent);
+    border-radius: var(--radius-field, 0.5rem);
+    background: var(--color-base-100);
+    color: var(--color-base-content);
+    font-size: 0.875rem;
+}
+
+.animated-dropdown-trigger.tiny-field {
+    height: 1.875rem;
+    min-height: 1.875rem;
+    padding: 0 0.375rem;
+    border: 1px solid
+        color-mix(in oklab, var(--color-base-content) 20%, transparent);
+    border-radius: var(--radius-field, 0.5rem);
+    background: var(--color-base-100);
+    color: var(--color-base-content);
+    font-size: 0.8125rem;
+}
+
+.animated-dropdown-trigger.error {
+    border-color: var(--color-error);
+}
+
+[data-theme="light"] .animated-dropdown-trigger:not(.field-size):not(.small-field) {
     border-color: rgba(0, 0, 0, 0.15);
     background: rgba(0, 0, 0, 0.05);
 }

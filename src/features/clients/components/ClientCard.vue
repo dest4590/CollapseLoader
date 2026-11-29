@@ -325,6 +325,14 @@ const expandCard = async () => {
             const cdnBase = await invoke<string>("get_cdn_url");
             const base = cdnBase.endsWith("/") ? cdnBase : cdnBase + "/";
 
+            clientDetails.value = {
+                source_link: "",
+                screenshot_urls: [],
+                created_at: props.client.meta?.created_at ?? "",
+                rating_avg: props.client.rating_avg ?? null,
+                rating_count: props.client.rating_count ?? 0,
+            };
+
             const screenshotUrls: string[] = [];
             for (let i = 1; i <= 10; i++) {
                 screenshotUrls.push(
@@ -333,11 +341,8 @@ const expandCard = async () => {
             }
 
             clientDetails.value = {
-                source_link: "",
+                ...clientDetails.value!,
                 screenshot_urls: screenshotUrls,
-                created_at: props.client.meta?.created_at ?? "",
-                rating_avg: props.client.rating_avg ?? null,
-                rating_count: props.client.rating_count ?? 0,
             };
         } catch (error) {
             console.error("Failed to build client details:", error);

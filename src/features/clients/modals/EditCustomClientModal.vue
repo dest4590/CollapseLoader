@@ -6,6 +6,7 @@ import { useToast } from "@shared/composables/useToast";
 import { useModal } from "@shared/composables/useModal";
 import { useI18n } from "vue-i18n";
 import type { CustomClient } from "@shared/types/ui";
+import AnimatedDropdown from "@shared/components/ui/AnimatedDropdown.vue";
 import { useCustomClientVersions } from "../composables/useCustomClientVersions";
 
 const { addToast } = useToast();
@@ -29,11 +30,15 @@ const form = reactive({
     nativesPath: "",
     clientType: "default",
     javaVersion: "",
+    lwjglVersion: "",
 });
 
 const JAVA_VERSIONS = ["8", "21", "25"];
+const LWJGL_VERSIONS = ["3.2.2", "3.3.6"];
+const DEFAULT_LWJGL_VERSION = "3.2.2";
 
 const showJavaSelect = computed(() => form.version === "1.8.9");
+const showLwjglSelect = computed(() => form.version === "1.16.5");
 
 const loading = ref(false);
 const errors = ref<Record<string, string>>({});
@@ -153,6 +158,7 @@ const handleSubmit = async () => {
             nativesPath: form.nativesPath.trim() || null,
             client_type: form.clientType,
             javaVersion: form.javaVersion.trim() || null,
+            lwjglVersion: form.lwjglVersion.trim() || null,
         });
 
         emit("client-edited");
@@ -183,6 +189,7 @@ watch(
             form.nativesPath = client.natives_path || "";
             form.clientType = client.client_type || "default";
             form.javaVersion = client.java_version || "";
+            form.lwjglVersion = client.lwjgl_version || "";
         }
     },
     { immediate: true }
@@ -223,15 +230,13 @@ watch(
                     *</span
                 >
             </label>
-            <select
+            <AnimatedDropdown
                 v-model="form.version"
-                class="select select-bordered w-full"
-                :class="{ 'select-error': errors.version }"
-            >
-                <option v-for="v in availableVersions" :key="v" :value="v">
-                    {{ v }}
-                </option>
-            </select>
+                :options="availableVersions.map((v) => ({ value: v, label: v }))"
+                width="100%"
+                field-size
+                :error="!!errors.version"
+            />
             <label v-if="errors.version" class="label">
                 <span class="label-text-alt text-error">{{
                     errors.version
@@ -270,20 +275,21 @@ watch(
                     $t("modals.edit_custom_client_modal.client_type")
                 }}</span>
             </label>
-            <select
+            <AnimatedDropdown
                 v-model="form.clientType"
-                class="select select-bordered w-full"
-            >
-                <option value="default">
-                    {{
-                        $t(
-                            "modals.edit_custom_client_modal.client_type_vanilla"
-                        )
-                    }}
-                </option>
-                <option value="fabric">Fabric</option>
-                <option value="forge">Forge</option>
-            </select>
+                :options="[
+                    {
+                        value: 'default',
+                        label: $t(
+                            'modals.edit_custom_client_modal.client_type_vanilla'
+                        ),
+                    },
+                    { value: 'fabric', label: 'Fabric' },
+                    { value: 'forge', label: 'Forge' },
+                ]"
+                width="100%"
+                field-size
+            />
             <label class="label">
                 <span class="label-text-alt opacity-60">{{
                     $t("modals.edit_custom_client_modal.client_type_hint")
@@ -301,21 +307,55 @@ watch(
                     $t("modals.edit_custom_client_modal.java_version_label")
                 }}</span>
             </label>
-            <select
+            <AnimatedDropdown
                 v-model="form.javaVersion"
-                class="select select-bordered"
-            >
-                <option value="">
+                :options="[
+                    {
+                        value: '',
+                        label: $t('modals.edit_custom_client_modal.default_option', {
+                            value: '8',
+                        }),
+                    },
+                    ...JAVA_VERSIONS.map((v) => ({
+                        value: v,
+                        label: `Java ${v}`,
+                    })),
+                ]"
+                width="100%"
+                field-size
+            />
+        </div>
+
+        <div class="form-control" v-if="showLwjglSelect">
+            <label class="label">
+                <span class="label-text">{{
+                    $t("modals.edit_custom_client_modal.lwjgl_version_label")
+                }}</span>
+            </label>
+            <AnimatedDropdown
+                v-model="form.lwjglVersion"
+                :options="[
+                    {
+                        value: '',
+                        label: $t('modals.edit_custom_client_modal.default_option', {
+                            value: DEFAULT_LWJGL_VERSION,
+                        }),
+                    },
+                    ...LWJGL_VERSIONS.map((v) => ({
+                        value: v,
+                        label: `LWJGL ${v}`,
+                    })),
+                ]"
+                width="100%"
+                field-size
+            />
+            <label class="label">
+                <span class="label-text-alt text-base-content/60">
                     {{
-                        $t("modals.edit_custom_client_modal.default_option", {
-                            value: "8"
-                        })
+                        $t("modals.edit_custom_client_modal.lwjgl_version_hint")
                     }}
-                </option>
-                <option v-for="v in JAVA_VERSIONS" :key="v" :value="v">
-                    Java {{ v }}
-                </option>
-            </select>
+                </span>
+            </label>
         </div>
 
         <div class="form-control" v-if="form.clientType === 'default'">

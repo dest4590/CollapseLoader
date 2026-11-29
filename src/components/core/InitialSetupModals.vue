@@ -22,6 +22,7 @@ import {
     HeartHandshake,
 } from "@lucide/vue";
 import AnimatedSlider from "@shared/components/ui/AnimatedSlider.vue";
+import AnimatedDropdown from "@shared/components/ui/AnimatedDropdown.vue";
 import { invoke } from "@tauri-apps/api/core";
 
 const props = defineProps({
@@ -98,6 +99,14 @@ const showRamWarning = ref(false);
 
 const selectedRamMb = computed(() => ramOptions[ramOptionIndex.value]?.mb || 0);
 
+const maxRamIndex = computed(() => {
+    const max = systemMemory.value;
+    if (max == null || max <= 0) return ramOptions.length - 1;
+    let index = ramOptions.length - 1;
+    while (index > 0 && ramOptions[index].mb > max) index--;
+    return index;
+});
+
 const checkRamWarning = () => {
     if (selectedRamMb.value > 6144) {
         showRamWarning.value = true;
@@ -107,7 +116,12 @@ const checkRamWarning = () => {
 };
 
 watch(ramOptionIndex, checkRamWarning);
-watch(systemMemory, checkRamWarning);
+watch(systemMemory, (value) => {
+    checkRamWarning();
+    if (value != null && value > 0 && ramOptionIndex.value > maxRamIndex.value) {
+        ramOptionIndex.value = maxRamIndex.value;
+    }
+});
 
 const goToStep = async (step: number) => {
     if (step >= 1 && step <= totalTutorialSteps) {
@@ -413,24 +427,18 @@ onMounted(async () => {
                                     :class="{ 'mr-9': animateLanguage }"
                                 >
                                     <Languages class="w-5 h-5 text-primary" />
-                                    <select
-                                        v-model="selectedLanguage"
-                                        @change="
-                                            handleLanguageChange(
-                                                selectedLanguage
-                                            )
+                                    <AnimatedDropdown
+                                        :modelValue="selectedLanguage"
+                                        :options="
+                                            availableLanguages.map((lang) => ({
+                                                value: lang.code,
+                                                label: lang.nativeName,
+                                            }))
                                         "
+                                        direction="auto"
+                                        @change="handleLanguageChange"
                                         @click="stopLanguageCycling"
-                                        class="select select-bordered select-sm bg-base-100 min-w-0 w-auto transition-all duration-300 hover:scale-105"
-                                    >
-                                        <option
-                                            v-for="lang in availableLanguages"
-                                            :key="lang.code"
-                                            :value="lang.code"
-                                        >
-                                            {{ lang.nativeName }}
-                                        </option>
-                                    </select>
+                                    />
                                 </div>
 
                                 <div
@@ -552,10 +560,7 @@ onMounted(async () => {
                                                     <AnimatedSlider
                                                         v-model="ramOptionIndex"
                                                         :min="0"
-                                                        :max="
-                                                            ramOptions.length -
-                                                            1
-                                                        "
+                                                        :max="maxRamIndex"
                                                         @update:modelValue="
                                                             handleSliderChange
                                                         "

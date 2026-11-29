@@ -15,14 +15,14 @@ import ToastContainer from "@shared/components/notifications/ToastContainer.vue"
 import Preloader from "./components/core/Preloader.vue";
 import SpotlightSearch from "./components/core/SpotlightSearch.vue";
 import AuthModal from "@layouts/modals/AuthModal.vue";
-import SpotlightTipModal from "./components/modals/common/SpotlightTipModal.vue";
+// import SpotlightTipModal from "./components/modals/common/SpotlightTipModal.vue";
 
 import { views, tabOrder } from "@router/views";
 
 import { globalUserStatus } from "@features/auth/useUserStatus";
 import { settingsService } from "@services/settings/settingsService";
 import { useToast } from "@shared/composables/useToast";
-import { useModal } from "@shared/composables/useModal";
+// import { useModal } from "@shared/composables/useModal";
 import { useAppInit } from "./composables/useAppInit";
 import { useAppHandlers } from "./composables/useAppHandlers";
 import { initNetworkDebug } from "./services/networkDebugService";
@@ -34,7 +34,7 @@ import { updaterService } from "./services/updater/updaterService";
 
 const { t } = useI18n();
 const { addToast } = useToast();
-const { showModal } = useModal();
+// const { showModal } = useModal();
 
 const isMacOS = ref(false);
 const isDev = ref(false);
@@ -180,15 +180,15 @@ onMounted(async () => {
 
     await initSystemInfo();
 
-    const hasSeenSpotlightTip = localStorage.getItem("hasSeenSpotlightTip");
-    if (!hasSeenSpotlightTip) {
-        setTimeout(() => {
-            showModal("spotlight-tip", SpotlightTipModal, {
-                size: "md",
-            });
-            localStorage.setItem("hasSeenSpotlightTip", "true");
-        }, 4000);
-    }
+    // const hasSeenSpotlightTip = localStorage.getItem("hasSeenSpotlightTip");
+    // if (!hasSeenSpotlightTip) {
+    //     setTimeout(() => {
+    //         showModal("spotlight-tip", SpotlightTipModal, {
+    //             size: "md",
+    //         });
+    //         localStorage.setItem("hasSeenSpotlightTip", "true");
+    //     }, 4000);
+    // }
 
     const spotlightHandler = (e: KeyboardEvent) => {
         if (e.ctrlKey && e.code === "Space") {
