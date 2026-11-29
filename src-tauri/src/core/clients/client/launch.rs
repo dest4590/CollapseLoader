@@ -8,6 +8,7 @@ use std::{
 #[allow(unused_imports)]
 use std::os::unix::process::CommandExt;
 
+use sysinfo::{MemoryRefreshKind, RefreshKind, System};
 use tokio::{
     io::{AsyncBufReadExt, BufReader},
     process::Command,
@@ -45,6 +46,25 @@ struct LaunchIdentity {
     uuid: String,
     access_token: String,
     user_type: &'static str,
+}
+
+fn clamp_ram_to_total(ram_mb: u32, total_mb: u32) -> u32 {
+    if total_mb == 0 {
+        ram_mb
+    } else {
+        ram_mb.min(total_mb)
+    }
+}
+
+fn clamp_ram_to_system(ram_mb: u32) -> u32 {
+    let mut system = System::new_with_specifics(
+        RefreshKind::nothing().with_memory(MemoryRefreshKind::nothing().with_ram()),
+    );
+    system.refresh_memory();
+    let Ok(total_mb) = u32::try_from(system.total_memory() / 1024 / 1024) else {
+        return ram_mb;
+    };
+    clamp_ram_to_total(ram_mb, total_mb)
 }
 
 impl Client {
@@ -367,6 +387,7 @@ impl Client {
         let classpath = self.build_classpath()?;
 
         let (analytics, irc, lang, ram_mb) = self.get_launch_settings();
+        let ram_mb = clamp_ram_to_system(ram_mb);
 
         let identity = self.resolve_launch_identity().await?;
 
@@ -825,5 +846,22 @@ pub fn lower_nofile_in_parent() {
                 std::io::Error::last_os_error()
             );
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::clamp_ram_to_total;
+
+    #[test]
+    fn ram_is_capped_at_system_total() {
+        assert_eq!(clamp_ram_to_total(16_384, 8_192), 8_192);
+        assert_eq!(clamp_ram_to_total(4_096, 8_192), 4_096);
+        assert_eq!(clamp_ram_to_total(8_192, 4_096), 4_096);
+    }
+
+    #[test]
+    fn unknown_system_memory_keeps_requested_ram() {
+        assert_eq!(clamp_ram_to_total(16_384, 0), 16_384);
     }
 }

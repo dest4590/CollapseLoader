@@ -114,6 +114,16 @@ const showRamWarning = ref(false);
 
 const selectedRamMb = computed(() => ramOptions[ramOptionIndex.value]?.mb || 0);
 
+const maxRamIndex = computed(() => {
+    const max = systemMemory.value;
+    if (max == null || max <= 0) return ramOptions.length - 1;
+    let index = ramOptions.length - 1;
+    while (index > 0 && ramOptions[index].mb > max) index--;
+    return index;
+});
+
+const maxRamMb = computed(() => ramOptions[maxRamIndex.value].mb);
+
 const checkRamWarning = () => {
     if (selectedRamMb.value > 6144) {
         showRamWarning.value = true;
@@ -123,7 +133,16 @@ const checkRamWarning = () => {
 };
 
 watch(ramOptionIndex, checkRamWarning);
-watch(systemMemory, checkRamWarning);
+watch(systemMemory, (value) => {
+    checkRamWarning();
+    if (value == null || value <= 0) return;
+    if (settings.ram && settings.ram.value > maxRamMb.value) {
+        settings.ram.value = maxRamMb.value;
+    }
+    if (ramOptionIndex.value > maxRamIndex.value) {
+        ramOptionIndex.value = maxRamIndex.value;
+    }
+});
 
 const { t } = useI18n();
 const availableLanguages = getAvailableLanguages();
@@ -169,11 +188,23 @@ const filteredSettingsEntries = computed(() => {
 });
 
 const handleSliderChange = () => {
-    if (settings.ram && ramOptions[ramOptionIndex.value]) {
-        if (settings.ram.value !== ramOptions[ramOptionIndex.value].mb) {
-            settings.ram.value = ramOptions[ramOptionIndex.value].mb;
-        }
+    if (!settings.ram || !ramOptions[ramOptionIndex.value]) return;
+    const value = Math.min(ramOptions[ramOptionIndex.value].mb, maxRamMb.value);
+    if (settings.ram.value !== value) {
+        settings.ram.value = value;
     }
+};
+
+const handleRamInput = () => {
+    if (!settings.ram) return;
+    let value = Number(settings.ram.value);
+    if (!Number.isFinite(value)) value = 512;
+    value = Math.max(512, value);
+    const max = systemMemory.value;
+    if (max != null && max > 0) {
+        value = Math.min(value, max);
+    }
+    settings.ram.value = value;
 };
 
 watch(
@@ -183,23 +214,20 @@ watch(
         if (loading.value && Object.keys(settings).length === 0) return;
 
         const exactMatchIndex = ramOptions.findIndex((opt) => opt.mb === newMb);
-        if (exactMatchIndex !== -1) {
-            if (ramOptionIndex.value !== exactMatchIndex) {
-                ramOptionIndex.value = exactMatchIndex;
-            }
-        } else {
-            let determinedClosestIndex = 0;
+        let targetIndex = exactMatchIndex;
+        if (targetIndex === -1) {
             let minDifference = Infinity;
             ramOptions.forEach((option, index) => {
                 const diff = Math.abs(newMb - option.mb);
                 if (diff < minDifference) {
                     minDifference = diff;
-                    determinedClosestIndex = index;
+                    targetIndex = index;
                 }
             });
-            if (ramOptionIndex.value !== determinedClosestIndex) {
-                ramOptionIndex.value = determinedClosestIndex;
-            }
+        }
+        const clampedIndex = Math.min(targetIndex, maxRamIndex.value);
+        if (ramOptionIndex.value !== clampedIndex) {
+            ramOptionIndex.value = clampedIndex;
         }
     },
     { immediate: true }
@@ -1237,7 +1265,7 @@ const handleToastPositionChange = (position: string) => {
                                         <AnimatedSlider
                                             v-model="ramOptionIndex"
                                             :min="0"
-                                            :max="ramOptions.length - 1"
+                                            :max="maxRamIndex"
                                             @update:modelValue="
                                                 handleSliderChange
                                             "
@@ -1253,7 +1281,9 @@ const handleToastPositionChange = (position: string) => {
                                                 "
                                                 type="number"
                                                 min="512"
+                                                :max="systemMemory ?? undefined"
                                                 step="512"
+                                                @change="handleRamInput"
                                                 class="input input-ghost input-xs text-right p-0 h-6 w-12 font-mono"
                                             />
                                             <span class="text-xs opacity-50"
