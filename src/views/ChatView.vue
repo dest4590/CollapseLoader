@@ -20,6 +20,7 @@ import {
 import { useToast } from "@shared/composables/useToast";
 import UserAvatar from "@shared/components/ui/UserAvatar.vue";
 import { useStreamerMode } from "@features/social/useStreamerMode";
+import getRoleBadge from "@features/social/utils/roleBadge";
 
 const { t } = useI18n();
 const { addToast } = useToast();
@@ -52,7 +53,7 @@ const displayUsername = computed(() =>
 );
 
 const userId = computed<string | null>(() => {
-    return localStorage.getItem("authToken") ? "auth" : null;
+    return localStorage.getItem("authToken");
 });
 
 const inputText = ref("");
@@ -134,15 +135,11 @@ const statusLabel = computed(() => {
     }
 });
 
-const roleBadgeClass = (role: string) => {
-    switch (role) {
-        case "admin":
-            return "badge badge-error badge-xs";
-        case "moderator":
-            return "badge badge-warning badge-xs";
-        default:
-            return "";
-    }
+const roleBadgeFor = (role: string | null | undefined) => {
+    if (!role) return null;
+    const normalized = role.trim().toLowerCase();
+    if (normalized === "user" || normalized === "local_user") return null;
+    return getRoleBadge(normalized, (key: string) => t(key));
 };
 
 const isOwnMessage = (username: string) => username === localUsername.value;
@@ -321,10 +318,13 @@ onUnmounted(() => {
                                 }}
                             </span>
                             <span
-                                v-if="msg.role !== 'user'"
-                                :class="roleBadgeClass(msg.role)"
+                                v-if="roleBadgeFor(msg.role)"
+                                :class="
+                                    (roleBadgeFor(msg.role)?.className || '') +
+                                    ' badge-xs ml-1'
+                                "
                             >
-                                {{ msg.role }}
+                                {{ roleBadgeFor(msg.role)?.text }}
                             </span>
                             <span class="text-[10px] text-base-content/30">
                                 {{ msg.time }}

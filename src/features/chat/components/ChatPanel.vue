@@ -26,6 +26,7 @@ import UserAvatar from "@shared/components/ui/UserAvatar.vue";
 import notificationSound from "@/assets/misc/notification.mp3";
 import { useUser } from "@features/auth/useUser";
 import { achievementService } from "@features/social/achievementService";
+import getRoleBadge from "@features/social/utils/roleBadge";
 
 const { t } = useI18n();
 const { addToast } = useToast();
@@ -271,10 +272,11 @@ const scrollToMessage = (id?: number | null) => {
     });
 };
 
-const roleBadgeClass = (role: string) => {
-    if (role === "admin") return "badge badge-error badge-xs ml-1";
-    if (role === "moderator") return "badge badge-warning badge-xs ml-1";
-    return "";
+const roleBadgeFor = (role: string | null | undefined) => {
+    if (!role) return null;
+    const normalized = role.trim().toLowerCase();
+    if (normalized === "user" || normalized === "local_user") return null;
+    return getRoleBadge(normalized, (key: string) => t(key));
 };
 
 const getMessageDay = (message: ChatMessage) => {
@@ -498,10 +500,14 @@ onMounted(async () => {
                                         }}
                                     </span>
                                     <span
-                                        v-if="msg.role !== 'user'"
-                                        :class="roleBadgeClass(msg.role)"
+                                        v-if="roleBadgeFor(msg.role)"
+                                        :class="
+                                            (roleBadgeFor(msg.role)
+                                                ?.className || '') +
+                                            ' badge-xs ml-1'
+                                        "
                                     >
-                                        {{ msg.role }}
+                                        {{ roleBadgeFor(msg.role)?.text }}
                                     </span>
                                     <span
                                         class="text-[9px] text-base-content/20"

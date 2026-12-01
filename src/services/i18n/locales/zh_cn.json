@@ -442,6 +442,7 @@
         "select_favorite_client": "选择最喜欢的客户"
     },
     "roles": {
+        "moderator": "审核员",
         "user": "用户",
         "local_user": "本地用户",
         "tester": "测试员",

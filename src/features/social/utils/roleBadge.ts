@@ -10,6 +10,7 @@ export function getRoleBadge(
         admin: { class: "badge badge-error", key: "roles.admin" },
         developer: { class: "badge badge-primary", key: "roles.developer" },
         owner: { class: "badge badge-error", key: "roles.owner" },
+        moderator: { class: "badge badge-warning", key: "roles.moderator" },
     };
 
     const info = mapping[role.toLowerCase()] || {

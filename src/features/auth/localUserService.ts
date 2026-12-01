@@ -15,7 +15,8 @@ class LocalUserService {
 
     getProfiles(): LocalUser[] {
         const stored = localStorage.getItem(this.storageKey);
-        return stored ? JSON.parse(stored) : [];
+        const profiles: LocalUser[] = stored ? JSON.parse(stored) : [];
+        return profiles.map((profile) => ({ ...profile, role: "USER" }));
     }
 
     getActiveProfile(): LocalUser | null {
@@ -31,7 +32,7 @@ class LocalUserService {
             username: username,
             nickname: username,
             avatarUrl: null,
-            role: "LOCAL_USER",
+            role: "USER",
             createdAt: new Date().toISOString(),
         };
         profiles.push(newProfile);
@@ -45,7 +46,10 @@ class LocalUserService {
         const index = profiles.findIndex((p) => p.id === id);
         if (index === -1) return null;
 
-        profiles[index] = { ...profiles[index], ...updates };
+        const safeUpdates = { ...updates };
+        delete safeUpdates.role;
+
+        profiles[index] = { ...profiles[index], ...safeUpdates, role: "USER" };
         localStorage.setItem(this.storageKey, JSON.stringify(profiles));
         return profiles[index];
     }

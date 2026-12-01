@@ -217,7 +217,7 @@ export function useChatService() {
             .eq("user_id", userId)
             .maybeSingle();
 
-        const resolvedRole = roleData?.role ?? role;
+        const resolvedRole = String(roleData?.role ?? role).toLowerCase();
 
         const { error: err } = await supabase.from("chat_messages").insert({
             content: trimmed,

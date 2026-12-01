@@ -1,6 +1,7 @@
 import { apiClient } from "@api/clients/internal";
 import { achievementService } from "@features/social/achievementService";
 import { localUserService } from "@features/auth/localUserService";
+import { fetchRoleForToken } from "@features/auth/roleService";
 import { STORAGE_KEYS } from "@shared/utils/storageKeys";
 import { maxIsoTimestamp } from "@shared/utils/utils";
 
@@ -174,6 +175,15 @@ class UserService {
         return token?.startsWith("local_") ? token.replace("local_", "") : null;
     }
 
+    private async resolveRole(fallback?: string | null): Promise<string> {
+        const token = localStorage.getItem(STORAGE_KEYS.AUTH_TOKEN);
+        const assigned = await fetchRoleForToken(token);
+        if (assigned) return assigned;
+
+        if (token?.startsWith("local_")) return "USER";
+        return fallback || "USER";
+    }
+
     private makeOnlineStatus(): UserStatus {
         return {
             status: "ONLINE",
@@ -190,7 +200,7 @@ class UserService {
                 id: 1,
                 nickname: p?.nickname ?? "Local User",
                 avatar_url: p?.avatarUrl ?? null,
-                role: p?.role ?? "LOCAL_USER",
+                role: "USER",
                 social_links: [],
                 created_at: p?.createdAt ?? now,
                 updated_at: now,
@@ -200,7 +210,7 @@ class UserService {
                 id: 1,
                 username: p?.username ?? "local_user",
                 email: "local@user.none",
-                role: p?.role ?? "LOCAL_USER",
+                role: "USER",
                 created_at: p?.createdAt ?? now,
                 updated_at: now,
                 last_login_at: now,
@@ -328,8 +338,7 @@ class UserService {
 
     async updateUserProfile(
         nickname: string | null,
-        favoriteClientId?: number | null,
-        role?: string | null
+        favoriteClientId?: number | null
     ): Promise<{ success: boolean; error?: string }> {
         try {
             let cached = this.getCachedData();
@@ -341,7 +350,7 @@ class UserService {
                         id: 1,
                         nickname: activeLocal?.nickname || "Local User",
                         avatar_url: activeLocal?.avatarUrl || null,
-                        role: activeLocal?.role || "USER",
+                        role: "USER",
                         social_links: [],
                         created_at: activeLocal?.createdAt || now,
                         updated_at: now,
@@ -351,7 +360,7 @@ class UserService {
                         id: 1,
                         username: activeLocal?.username || "local_user",
                         email: null,
-                        role: activeLocal?.role || "LOCAL_USER",
+                        role: "USER",
                         created_at: activeLocal?.createdAt || now,
                         updated_at: now,
                         last_login_at: null,
@@ -363,13 +372,6 @@ class UserService {
             if (nickname !== null && cached.profile) {
                 cached.profile.nickname = nickname;
                 if (cached.info) cached.info.username = nickname;
-
-                const normalized = nickname.trim().toUpperCase();
-                const roles = ["OWNER", "DEVELOPER", "ADMIN", "TESTER", "USER"];
-                if (roles.includes(normalized)) {
-                    cached.profile.role = normalized;
-                    if (cached.info) cached.info.role = normalized;
-                }
             } else if (cached.profile && cached.info) {
                 cached.info.username =
                     cached.profile.nickname || cached.info.username;
@@ -399,11 +401,6 @@ class UserService {
                 }
             }
 
-            if (role !== undefined && cached.profile) {
-                cached.profile.role = role || "USER";
-                if (cached.info) cached.info.role = role || "USER";
-            }
-
             this.setCachedData(cached);
 
             const token = localStorage.getItem(STORAGE_KEYS.AUTH_TOKEN);
@@ -412,7 +409,6 @@ class UserService {
                 localUserService.updateProfile(localId, {
                     nickname: cached.profile.nickname || undefined,
                     username: cached.info?.username || undefined,
-                    role: cached.profile.role as any,
                 });
             }
 
@@ -551,6 +547,11 @@ class UserService {
                     cached.profile.avatar_url = persistedAvatar;
                     this.setCachedData(cached);
                 }
+                const role = await this.resolveRole("USER");
+                cached.profile.role = role;
+                cached.info.role = role;
+                this.setCachedData(cached);
+
                 return {
                     profile: cached.profile,
                     user_info: cached.info,
@@ -559,6 +560,9 @@ class UserService {
             }
 
             const data = this.buildLocalCachedData(localId);
+            const role = await this.resolveRole("USER");
+            if (data.profile) data.profile.role = role;
+            if (data.info) data.info.role = role;
             this.setCachedData(data);
             return {
                 profile: data.profile as UserProfile,
@@ -582,6 +586,10 @@ class UserService {
                 },
                 status: data.status,
             };
+            const role = await this.resolveRole(result.user_info.role);
+            result.profile.role = role;
+            result.user_info.role = role;
+
             this.setCachedData({
                 profile: result.profile,
                 info: result.user_info as UserInfo,
@@ -631,15 +639,20 @@ class UserService {
                 throw new Error("Invalid user data received from server");
             }
 
+            const role = await this.resolveRole(user.role);
             const userInfo = {
                 id: user.id,
                 username: user.username,
                 email: user.email,
-                role: user.role,
+                role,
                 created_at: user.created_at,
                 updated_at: user.updated_at,
                 last_login_at: user.last_login_at ?? null,
             };
+
+            if (user.profile) {
+                user.profile.role = role;
+            }
 
             this.setCachedData({
                 profile: user.profile,

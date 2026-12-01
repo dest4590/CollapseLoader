@@ -38,23 +38,6 @@
                                             :class="
                                                 roleBadge.className + ' text-sm'
                                             "
-                                            @click="
-                                                isLocalUser
-                                                    ? openRoleModal()
-                                                    : null
-                                            "
-                                            :style="
-                                                isLocalUser
-                                                    ? 'cursor: pointer'
-                                                    : ''
-                                            "
-                                            :title="
-                                                isLocalUser
-                                                    ? t(
-                                                          'modals.role_selection.description'
-                                                      ) || 'Сменить роль'
-                                                    : ''
-                                            "
                                         >
                                             {{ roleBadge.text }}
                                         </span>
@@ -430,7 +413,6 @@ import { useModal } from "@shared/composables/useModal";
 import { useI18n } from "vue-i18n";
 import EditNicknameModal from "@features/social/modals/EditNicknameModal.vue";
 import AvatarUploadModal from "@features/social/modals/AvatarUploadModal.vue";
-import RoleSelectionModal from "@features/social/modals/RoleSelectionModal.vue";
 import UserAvatar from "@shared/components/ui/UserAvatar.vue";
 import AchievementCard from "../components/features/profile/AchievementCard.vue";
 import { useUser } from "@features/auth/useUser";
@@ -721,31 +703,6 @@ const openNicknameModal = () => {
                 }
             },
             close: () => hideModal("edit-nickname"),
-        }
-    );
-};
-
-const openRoleModal = () => {
-    showModal(
-        "role-selection",
-        RoleSelectionModal,
-        { title: t("roles.local_user") },
-        { currentRole: userInfo.value.role },
-        {
-            "role-selected": async (newRole: string) => {
-                const result = await userService.updateUserProfile(
-                    null,
-                    undefined,
-                    newRole
-                );
-                if (result.success) {
-                    await refreshUserData();
-                    addToast(t("account.role_update_success"), "success");
-                } else {
-                    addToast(t("account.role_update_failed"), "error");
-                }
-            },
-            close: () => hideModal("role-selection"),
         }
     );
 };

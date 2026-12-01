@@ -108,6 +108,7 @@
                         <template v-if="msg.sender">
                             <span
                                 class="cursor-pointer hover:underline"
+                                :title="msg.sender.role"
                                 :style="{
                                     color: getRoleColor(msg.sender.role),
                                 }"
@@ -121,6 +122,16 @@
                                 "
                             >
                                 {{ msg.sender.username }}
+                            </span>
+                            <span
+                                v-if="roleBadgeFor(msg.sender.role)"
+                                :class="
+                                    (roleBadgeFor(msg.sender.role)
+                                        ?.className || '') +
+                                    ' badge-xs ml-2 align-middle'
+                                "
+                            >
+                                {{ roleBadgeFor(msg.sender.role)?.text }}
                             </span>
                             <span
                                 v-for="(part, pIndex) in parseMessage(
@@ -240,6 +251,7 @@ import { useToast } from "@shared/composables/useToast";
 import { useIrcChat } from "../../../composables/useIrcChat";
 import { useI18n } from "vue-i18n";
 import { userService } from "@features/auth/userService";
+import getRoleBadge from "@features/social/utils/roleBadge";
 
 const emit = defineEmits<{ "show-user-profile": [userId: number] }>();
 
@@ -276,15 +288,34 @@ const profileIdCache = new Map<string, number>();
 
 const getRoleColor = (role: string) => {
     switch (role.toLowerCase()) {
+        case "owner":
+            return "#FF5555";
         case "admin":
             return "#AA0000";
         case "developer":
             return "#AA00AA";
+        case "tester":
+            return "#FFAA00";
         case "moderator":
             return "#00AA00";
         default:
             return undefined;
     }
+};
+
+const IRC_BADGE_ROLES = new Set([
+    "owner",
+    "developer",
+    "admin",
+    "tester",
+    "moderator",
+]);
+
+const roleBadgeFor = (role: string | null | undefined) => {
+    if (!role) return null;
+    const normalized = role.trim().toLowerCase();
+    if (!IRC_BADGE_ROLES.has(normalized)) return null;
+    return getRoleBadge(normalized, (key: string) => t(key));
 };
 
 const parseMessage = (msg: string, type?: string) => {

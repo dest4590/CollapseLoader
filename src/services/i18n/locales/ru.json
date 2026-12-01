@@ -435,6 +435,7 @@
         "playtime_more": "ещё {count}"
     },
     "roles": {
+        "moderator": "Модератор",
         "user": "Пользователь",
         "local_user": "Локальный пользователь",
         "tester": "Тестер",
