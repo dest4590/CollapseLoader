@@ -316,6 +316,7 @@ pub async fn download_client_only(
 ) -> Result<(), String> {
     let client = get_client_by_id(id, &state.clients.manager)?;
     let sync_enabled = state.settings().sync_client_settings.value;
+    let telemetry_enabled = state.settings().optional_telemetry.value;
     let state_clone = state.clients.manager.clone();
     let client_clone = client.clone();
     let client_download = async move {
@@ -350,6 +351,15 @@ pub async fn download_client_only(
                 );
             }
         }
+    }
+
+    if telemetry_enabled {
+        crate::core::network::analytics::Analytics::send_client_download_analytics(
+            id,
+            &client.name,
+            &client.version,
+            "",
+        );
     }
 
     Ok(())

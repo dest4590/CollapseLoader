@@ -194,6 +194,16 @@ async fn relay_connection(
             client_id,
             format!("Minecraft requested a proxy connection to {server_host}:{server_port}."),
         );
+
+        if crate::core::storage::settings::SETTINGS
+            .lock()
+            .is_ok_and(|s| s.optional_telemetry.value)
+        {
+            crate::core::network::analytics::Analytics::send_server_join_analytics(
+                &server_host,
+                "",
+            );
+        }
     }
     let mut proxy = match TcpStream::connect((
         config.proxy_host.trim_matches(['[', ']']),

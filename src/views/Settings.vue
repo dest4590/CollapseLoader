@@ -175,7 +175,6 @@ const filteredSettingsEntries = computed(() => {
     return Object.entries(settings)
         .filter(([, field]) => field.show)
         .filter(([key]) => key !== "irc_chat")
-        .filter(([key]) => key !== "optional_telemetry")
         .filter(([key]) => key !== "start_minimized")
         .sort(([a], [b]) => {
             const ai = KEY_ORDER.indexOf(a);
@@ -634,7 +633,7 @@ const getFormattedLabel = (key: string) => {
         return "Discord Rich Presence";
     }
 
-    if (key === "enable_telemetry") {
+    if (key === "optional_telemetry") {
         return t("settings.telemetry");
     }
 
@@ -985,7 +984,7 @@ onUnmounted(() => {
 // });
 
 watch(
-    () => settings.enable_telemetry?.value,
+    () => settings.optional_telemetry?.value,
     async (newValue) => {
         if (loading.value) return;
         if (newValue === undefined) return;
@@ -1001,8 +1000,8 @@ watch(
                 "error"
             );
 
-            if (settings.enable_telemetry) {
-                settings.enable_telemetry.value = !newValue;
+            if (settings.optional_telemetry) {
+                settings.optional_telemetry.value = !newValue;
             }
         }
     }

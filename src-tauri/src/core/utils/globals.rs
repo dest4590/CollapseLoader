@@ -214,6 +214,23 @@ pub static SKIP_AGENT_OVERLAY_VERIFICATION: LazyLock<bool> =
 
 pub static MOCK_CLIENTS: LazyLock<bool> = LazyLock::new(|| parse_env_bool("MOCK_CLIENTS"));
 
+pub static SUPABASE_URL: LazyLock<String> = LazyLock::new(|| {
+    std::env::var("SUPABASE_URL")
+        .ok()
+        .filter(|value| !value.trim().is_empty())
+        .unwrap_or_else(|| "https://agcviwwsvnozhwpkejpv.supabase.co".to_string())
+});
+
+pub static SUPABASE_ANON_KEY: LazyLock<String> = LazyLock::new(|| {
+    std::env::var("SUPABASE_ANON_KEY")
+        .ok()
+        .filter(|value| !value.trim().is_empty())
+        .unwrap_or_else(|| {
+            "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImFnY3Zpd3dzdm5vemh3cGtlanB2Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzgxNzQxNjEsImV4cCI6MjA5Mzc1MDE2MX0.AvoEhYrPKQ27WqRqHauYmvShYy8aBk5hOhiQBvIM4GU"
+                .to_string()
+        })
+});
+
 pub static API_SERVERS: LazyLock<Vec<Server>> = LazyLock::new(|| {
     if let Ok(url) = std::env::var("FORCE_API") {
         if !url.is_empty() {

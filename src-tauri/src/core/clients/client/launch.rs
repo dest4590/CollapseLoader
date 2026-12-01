@@ -345,7 +345,12 @@ impl Client {
         manager: Arc<Mutex<ClientManager>>,
     ) -> Result<(), String> {
         if !options.is_custom && SETTINGS.lock().is_ok_and(|s| s.optional_telemetry.value) {
-            Analytics::send_client_analytics(self.id, &options.user_token);
+            Analytics::send_client_analytics(
+                self.id,
+                &self.name,
+                &self.version,
+                &options.user_token,
+            );
         }
 
         self.reset_logs_for_new_instance();
