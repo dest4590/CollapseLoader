@@ -436,6 +436,7 @@
     },
     "roles": {
         "moderator": "Moderator",
+        "plus": "Plus member",
         "user": "User",
         "local_user": "Local User",
         "tester": "Tester",

@@ -443,6 +443,7 @@
     },
     "roles": {
         "moderator": "Moderator",
+        "plus": "Użytkownik Plus",
         "admin": "Administrator",
         "developer": "Wywoływacz",
         "owner": "Właściciel",

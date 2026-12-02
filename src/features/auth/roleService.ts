@@ -5,6 +5,7 @@ const VALID_ROLES = [
     "DEVELOPER",
     "ADMIN",
     "TESTER",
+    "PLUS",
     "USER",
     "LOCAL_USER",
 ];

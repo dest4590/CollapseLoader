@@ -443,6 +443,7 @@
     },
     "roles": {
         "moderator": "审核员",
+        "plus": "Plus 会员",
         "user": "用户",
         "local_user": "本地用户",
         "tester": "测试员",

@@ -296,6 +296,8 @@ const getRoleColor = (role: string) => {
             return "#AA00AA";
         case "tester":
             return "#FFAA00";
+        case "plus":
+            return "#00AAAA";
         case "moderator":
             return "#00AA00";
         default:
@@ -308,6 +310,7 @@ const IRC_BADGE_ROLES = new Set([
     "developer",
     "admin",
     "tester",
+    "plus",
     "moderator",
 ]);
 

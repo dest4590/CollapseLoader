@@ -54,6 +54,7 @@ const availableRoles = computed(() => {
         "DEVELOPER",
         "ADMIN",
         "TESTER",
+        "PLUS",
         "USER",
         "LOCAL_USER",
     ];
