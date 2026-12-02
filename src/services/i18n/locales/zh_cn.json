@@ -1583,17 +1583,9 @@
                 "name": "秘密发现者",
                 "description": "你发现了一个秘密！"
             },
-            "SOCIAL_BUTTERFLY": {
-                "name": "社交高手",
-                "description": "在个人资料中添加社交链接。"
-            },
             "FREQUENT_FLYER": {
                 "name": "常客",
                 "description": "启动客户端 50 次。"
-            },
-            "PRESET_MAX": {
-                "name": "时尚达人",
-                "description": "创建并分享一个自定义预设。"
             },
             "BETA_TESTER": {
                 "name": "内测玩家",

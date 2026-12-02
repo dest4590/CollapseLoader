@@ -1,4 +1,5 @@
 pub mod accounts;
+pub mod achievements;
 pub mod common;
 pub mod custom_clients;
 pub mod data;

@@ -1580,17 +1580,9 @@
                 "name": "Poszukiwacz sekretów",
                 "description": "Znalazłeś sekret!"
             },
-            "SOCIAL_BUTTERFLY": {
-                "name": "Społeczny motyl",
-                "description": "Dodaj link społecznościowy do swojego profilu."
-            },
             "FREQUENT_FLYER": {
                 "name": "Częsty gość",
                 "description": "Uruchom klienty 50 razy."
-            },
-            "PRESET_MAX": {
-                "name": "Modniś",
-                "description": "Stwórz i udostępnij preset kastomizacji."
             },
             "BETA_TESTER": {
                 "name": "Beta tester",

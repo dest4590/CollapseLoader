@@ -156,6 +156,11 @@ pub fn create_preset(
     );
 
     preset_manager.add_preset(preset.clone())?;
+    if let Err(error) = crate::core::storage::achievements::record_event(
+        crate::core::storage::achievements::AchievementEvent::ThemeChanger,
+    ) {
+        log_warn!("Failed to record theme achievement: {}", error);
+    }
     log_info!(
         "Successfully created and saved new preset with ID: {}",
         preset.id

@@ -302,7 +302,6 @@ import ImportPresetModal from "@features/presets/modals/ImportPresetModal.vue";
 import { useI18n } from "vue-i18n";
 import { formatDate } from "@shared/utils/utils";
 import { useToast } from "@shared/composables/useToast";
-import { achievementService } from "@features/social/achievementService";
 
 const {
     presets,
@@ -421,8 +420,6 @@ const handleCreatePreset = async (data: {
 }) => {
     await saveCurrentAsPreset(data.name, data.description);
 
-    await achievementService.unlockAchievement("PRESET_MAX");
-    await achievementService.unlockAchievement("THEME_CHANGER");
 };
 
 const handleUpdatePreset = async (data: any) => {

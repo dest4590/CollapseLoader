@@ -20,7 +20,6 @@ import ClientRamUsageModal from "@features/clients/modals/ClientRamUsageModal.vu
 import { useToast } from "@shared/composables/useToast";
 import { useModal } from "@shared/composables/useModal";
 import { syncService } from "../services/syncService";
-import { achievementService } from "@features/social/achievementService";
 import { useI18n } from "vue-i18n";
 import type { Client, CustomClient, InstallProgress } from "@shared/types/ui";
 import LogViewerModal from "@features/clients/modals/LogViewerModal.vue";
@@ -577,7 +576,6 @@ const toggleFavorite = async (client: Client) => {
             addToast(t("home.favorite_added"), "success");
 
             if (favoriteClients.value.length >= 5) {
-                void achievementService.unlockAchievement("COLLECTOR");
             }
         }
 

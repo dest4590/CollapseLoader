@@ -615,8 +615,14 @@ impl Client {
         let mut child = cmd
             .spawn()
             .map_err(|e| format!("Failed to spawn process: {e}"))?;
+        let client_started_at = std::time::Instant::now();
         let process_id = child.id();
         Client::register_running_process(client_id, process_id, options.is_custom);
+        if let Err(error) =
+            crate::core::storage::achievements::record_client_launch(&self.name)
+        {
+            log_error!("Failed to record client launch achievements: {}", error);
+        }
 
         let secure_command =
             Self::redact_sensitive_command(&format!("{cmd:#?}"), &identity.access_token);
@@ -659,6 +665,13 @@ impl Client {
             let _game_proxy_tunnel = game_proxy_tunnel;
             match child.wait().await {
                 Ok(status) => {
+                    if let Err(error) =
+                        crate::core::storage::achievements::record_client_playtime(
+                            client_started_at.elapsed(),
+                        )
+                    {
+                        log_error!("Failed to record playtime achievements: {}", error);
+                    }
                     let msg = format!("Process finished with status: {status}");
                     log_info!("{}", msg);
                     add_log_line(client_id, msg);
@@ -699,6 +712,13 @@ impl Client {
                     );
                 }
                 Err(e) => {
+                    if let Err(error) =
+                        crate::core::storage::achievements::record_client_playtime(
+                            client_started_at.elapsed(),
+                        )
+                    {
+                        log_error!("Failed to record playtime achievements: {}", error);
+                    }
                     let msg = format!("Error waiting for process: {e}");
                     log_error!("{}", msg);
                     add_log_line(client_id, msg.clone());

@@ -1,4 +1,4 @@
-import { STORAGE_KEYS } from "@shared/utils/storageKeys";
+import { invoke } from "@tauri-apps/api/core";
 
 export interface Achievement {
     id: number;
@@ -112,91 +112,23 @@ const ALL_ACHIEVEMENTS: Achievement[] = [
 ];
 
 class AchievementService {
-    private storageKey = STORAGE_KEYS.LOCAL_ACHIEVEMENTS;
-    private cachedUnlockedKeys: Record<string, string> | null = null;
-
-    private parseUnlockedKeys(stored: string | null): Record<string, string> {
-        if (!stored) return {};
-
-        try {
-            const parsed = JSON.parse(stored);
-            if (
-                typeof parsed === "object" &&
-                parsed !== null &&
-                !Array.isArray(parsed)
-            ) {
-                return Object.entries(parsed).reduce(
-                    (result, [key, value]) => {
-                        if (
-                            typeof key === "string" &&
-                            typeof value === "string"
-                        ) {
-                            result[key] = value;
-                        }
-                        return result;
-                    },
-                    {} as Record<string, string>
-                );
-            }
-        } catch (e) {
-            console.warn("Invalid local achievement storage, resetting:", e);
-        }
-
-        return {};
-    }
-
-    private getUnlockedKeys(): Record<string, string> {
-        if (this.cachedUnlockedKeys) {
-            return this.cachedUnlockedKeys;
-        }
-
-        const stored = localStorage.getItem(this.storageKey);
-        const unlockedKeys = this.parseUnlockedKeys(stored);
-        this.cachedUnlockedKeys = unlockedKeys;
-        return unlockedKeys;
-    }
-
-    private saveUnlockedKeys(unlockedKeys: Record<string, string>): void {
-        this.cachedUnlockedKeys = { ...unlockedKeys };
-        localStorage.setItem(
-            this.storageKey,
-            JSON.stringify(this.cachedUnlockedKeys)
-        );
-    }
-
     async getAllAchievements(): Promise<Achievement[]> {
         return ALL_ACHIEVEMENTS;
     }
 
     async getUserAchievements(_userId?: number): Promise<UserAchievement[]> {
-        const unlockedKeys = this.getUnlockedKeys();
-        return Object.entries(unlockedKeys)
-            .map(([key, unlockedAt]) => {
-                const achievement = ALL_ACHIEVEMENTS.find((a) => a.key === key);
+        const unlocked = await invoke<{ key: string; unlockedAt: string }[]>(
+            "get_local_achievements"
+        );
+        return unlocked
+            .map(({ key, unlockedAt }) => {
+                const achievement = ALL_ACHIEVEMENTS.find(
+                    (item) => item.key === key
+                );
                 if (!achievement) return null;
                 return { achievement, unlockedAt };
             })
             .filter((ua): ua is UserAchievement => ua !== null);
-    }
-
-    async unlockAchievement(key: string): Promise<void> {
-        const unlockedKeys = this.getUnlockedKeys();
-        if (key in unlockedKeys) {
-            return;
-        }
-
-        const achievement = ALL_ACHIEVEMENTS.find((a) => a.key === key);
-        if (!achievement) return;
-
-        const unlockedAt = new Date().toISOString();
-        unlockedKeys[key] = unlockedAt;
-        this.saveUnlockedKeys(unlockedKeys);
-
-        window.dispatchEvent(
-            new CustomEvent("achievement-unlocked", {
-                detail: { key, achievement },
-            })
-        );
     }
 }
 

@@ -10,8 +10,6 @@ import IconGitHub from "../assets/icons/github.svg";
 import IconTelegram from "../assets/icons/telegram.svg";
 import IconDiscord from "../assets/icons/discord.svg";
 import { CircleFadingArrowUp } from "@lucide/vue";
-import { achievementService } from "@features/social/achievementService";
-import { useUser } from "@features/auth/useUser";
 
 const { t } = useI18n();
 const LogoUrl = String(Logo);
@@ -19,7 +17,6 @@ const IconGitHubUrl = String(IconGitHub);
 const IconTelegramUrl = String(IconTelegram);
 const IconDiscordUrl = String(IconDiscord);
 const { addToast } = useToast();
-const { isAuthenticated } = useUser();
 
 const version = ref("");
 const codename = ref("");
@@ -28,32 +25,6 @@ const commitMessage = ref("");
 const branch = ref("");
 const development = ref(false);
 const isCheckingUpdates = ref(false);
-const logoClicks = ref(0);
-
-const handleLogoClick = async () => {
-    logoClicks.value++;
-    if (logoClicks.value === 7) {
-        if (!isAuthenticated.value) {
-            addToast(t("achievements.login_to_unlock"), "warning");
-            logoClicks.value = 0;
-            return;
-        }
-
-        try {
-            await achievementService.unlockAchievement("SECRET_FINDER");
-            addToast(
-                t("achievements.list.SECRET_FINDER.name") +
-                    ": " +
-                    t("achievements.list.SECRET_FINDER.description"),
-                "success"
-            );
-        } catch (error) {
-            console.error("Failed to unlock secret achievement:", error);
-        }
-        logoClicks.value = 0;
-    }
-};
-
 const getVersion = async () => {
     try {
         const result = await invoke("get_version");
@@ -120,8 +91,7 @@ onMounted(async () => {
             <img
                 :src="LogoUrl"
                 alt="CollapseLoader Logo"
-                class="w-36 h-36 cursor-pointer select-none active:scale-95 transition-transform"
-                @click="handleLogoClick"
+                class="w-36 h-36 select-none"
             />
 
             <div class="text-center">

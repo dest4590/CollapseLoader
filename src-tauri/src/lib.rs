@@ -147,6 +147,7 @@ pub fn run() {
         )))
         .manage(commands::irc::IrcState::default())
         .invoke_handler(tauri::generate_handler![
+            commands::achievements::get_local_achievements,
             // authentication commands
             commands::auth::login_microsoft_account,
             commands::auth::login_microsoft_account_with_access_token,
@@ -303,6 +304,7 @@ pub fn run() {
 
             let app_handle = app.handle();
             *APP_HANDLE.lock().unwrap_or_else(|e| e.into_inner()) = Some(app_handle.clone());
+            crate::core::storage::achievements::initialize_runtime();
 
             let startup_metadata = StartupMetadata::from_env();
             startup_metadata.configure_main_window(app_handle);

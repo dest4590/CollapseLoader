@@ -1599,17 +1599,9 @@
                 "name": "Secret Finder",
                 "description": "You found a secret!"
             },
-            "SOCIAL_BUTTERFLY": {
-                "name": "Social Butterfly",
-                "description": "Add a social link to your profile."
-            },
             "FREQUENT_FLYER": {
                 "name": "Frequent Flyer",
                 "description": "Launch clients 50 times."
-            },
-            "PRESET_MAX": {
-                "name": "Fashionista",
-                "description": "Create and share a customization preset."
             },
             "BETA_TESTER": {
                 "name": "Beta Tester",

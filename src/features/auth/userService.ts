@@ -1,5 +1,4 @@
 import { apiClient } from "@api/clients/internal";
-import { achievementService } from "@features/social/achievementService";
 import { localUserService } from "@features/auth/localUserService";
 import { fetchRoleForToken } from "@features/auth/roleService";
 import { STORAGE_KEYS } from "@shared/utils/storageKeys";
@@ -393,9 +392,6 @@ class UserService {
                         );
 
                         if (favorites.length >= 5) {
-                            void achievementService.unlockAchievement(
-                                "COLLECTOR"
-                            );
                         }
                     }
                 }

@@ -25,7 +25,6 @@ import { useToast } from "@shared/composables/useToast";
 import UserAvatar from "@shared/components/ui/UserAvatar.vue";
 import notificationSound from "@/assets/misc/notification.mp3";
 import { useUser } from "@features/auth/useUser";
-import { achievementService } from "@features/social/achievementService";
 import getRoleBadge from "@features/social/utils/roleBadge";
 
 const { t } = useI18n();
@@ -181,7 +180,6 @@ const handleSend = async () => {
         inputText.value = "";
         replyTarget.value = null;
         inputRef.value?.focus();
-        void achievementService.unlockAchievement("CHAT_FIRST_MESSAGE");
     } catch (e: any) {
         const msg: string = e.message ?? "";
         if (msg === "chat.error.login_required") {

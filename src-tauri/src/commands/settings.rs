@@ -388,8 +388,17 @@ pub fn add_favorite_client(state: State<'_, AppState>, client_id: u32) -> Result
     let mut favorite_manager = state.favorites();
     favorite_manager.add_favorite(client_id);
     favorite_manager.save_to_disk();
+    let favorite_count = favorite_manager.favorites.len();
     log_info!("Client ID {} added to favorites and saved", client_id);
     drop(favorite_manager);
+
+    if favorite_count >= 5 {
+        if let Err(error) = crate::core::storage::achievements::record_event(
+            crate::core::storage::achievements::AchievementEvent::Collector,
+        ) {
+            log_error!("Failed to record collector achievement: {}", error);
+        }
+    }
 
     refresh_tray_menu(state);
     Ok(())

@@ -145,7 +145,6 @@ import { ref, onMounted, computed } from "vue";
 import { globalUserStatus } from "@features/auth/useUserStatus";
 import { useI18n } from "vue-i18n";
 import { useToast } from "@shared/composables/useToast";
-import { achievementService } from "@features/social/achievementService";
 
 const { t } = useI18n();
 const { addToast } = useToast();
@@ -211,7 +210,6 @@ const addLink = async () => {
         ];
         saveLinksToLocal(newLinks);
 
-        await achievementService.unlockAchievement("SOCIAL_BUTTERFLY");
 
         newPlatform.value = "";
         newUrl.value = "";

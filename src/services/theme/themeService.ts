@@ -1,7 +1,6 @@
 import { reactive, watchEffect } from "vue";
 import { invoke } from "@tauri-apps/api/core";
 import { listen, emit } from "@tauri-apps/api/event";
-import { achievementService } from "@features/social/achievementService";
 import { STORAGE_KEYS } from "@shared/utils/storageKeys";
 import {
     applyThemeSettingsToDocument,
@@ -130,7 +129,6 @@ const saveCardSettings = () => {
         emit("theme-update", cloneThemeSettings(presetSettings));
         console.log("Saved preset settings to localStorage:", presetSettings);
 
-        void achievementService.unlockAchievement("PRESET_MAX");
     } catch (error) {
         console.error("Failed to save preset settings:", error);
     }
