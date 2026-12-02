@@ -15,6 +15,9 @@ use crate::core::{network::servers::SERVERS, storage::data::DATA};
 use crate::AppState;
 use crate::{log_debug, log_error, log_info, log_warn};
 use std::fs;
+use std::path::{Path, PathBuf};
+use std::sync::{LazyLock, Mutex};
+use std::time::{Duration, Instant};
 use tauri::{State, Theme, Window};
 
 #[tauri::command]
@@ -173,7 +176,7 @@ pub fn set_window_theme(window: Window, theme: String) {
     });
 }
 
-#[derive(serde::Serialize)]
+#[derive(serde::Serialize, Clone)]
 pub struct StorageUsage {
     pub clients: u64,
     pub libraries: u64,
@@ -184,91 +187,153 @@ pub struct StorageUsage {
     pub total: u64,
 }
 
-pub(crate) fn dir_size(path: &std::path::Path) -> u64 {
-    if !path.exists() {
-        return 0;
-    }
-    let mut total = 0u64;
-    if let Ok(entries) = fs::read_dir(path) {
-        for entry in entries.flatten() {
-            let p = entry.path();
-            if p.is_dir() {
-                total += dir_size(&p);
-            } else if let Ok(meta) = fs::metadata(&p) {
-                total += meta.len();
-            }
-        }
-    }
-    total
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum StorageCategory {
+    Libraries,
+    Natives,
+    Assets,
+    Clients,
+    Java,
+    Other,
 }
 
+#[derive(Default)]
+struct StorageBreakdown {
+    clients: u64,
+    libraries: u64,
+    natives: u64,
+    assets: u64,
+    java: u64,
+    total: u64,
+}
+
+fn classify_storage_entry(name: &str) -> StorageCategory {
+    match name {
+        "libraries" | "libraries-fabric" | "libraries-legacy" => StorageCategory::Libraries,
+        "natives"
+        | "natives-macos-x64"
+        | "natives-macos-arm64"
+        | "natives-linux"
+        | "natives-legacy"
+        | "natives-legacy-linux"
+        | "natives-fabric" => StorageCategory::Natives,
+        "assets" | "assets-fabric" => StorageCategory::Assets,
+        "minecraft-versions" | "custom_clients" => StorageCategory::Clients,
+        _ if name.starts_with("jdk") => StorageCategory::Java,
+        _ if fs_utils::SYSTEM_DIRS.contains(&name) => StorageCategory::Other,
+        _ => StorageCategory::Clients,
+    }
+}
+
+fn add_storage_size(breakdown: &mut StorageBreakdown, category: StorageCategory, size: u64) {
+    breakdown.total += size;
+    match category {
+        StorageCategory::Libraries => breakdown.libraries += size,
+        StorageCategory::Natives => breakdown.natives += size,
+        StorageCategory::Assets => breakdown.assets += size,
+        StorageCategory::Clients => breakdown.clients += size,
+        StorageCategory::Java => breakdown.java += size,
+        StorageCategory::Other => {}
+    }
+}
+
+fn walk_storage_dir(path: &Path, category: StorageCategory, breakdown: &mut StorageBreakdown) {
+    let Ok(entries) = fs::read_dir(path) else {
+        return;
+    };
+
+    for entry in entries.flatten() {
+        let entry_path = entry.path();
+        if entry_path.is_dir() {
+            walk_storage_dir(&entry_path, category, breakdown);
+        } else if let Ok(meta) = fs::metadata(&entry_path) {
+            add_storage_size(breakdown, category, meta.len());
+        }
+    }
+}
+
+pub(crate) fn compute_storage_usage(root: &Path) -> StorageUsage {
+    let mut breakdown = StorageBreakdown::default();
+
+    if let Ok(entries) = fs::read_dir(root) {
+        for entry in entries.flatten() {
+            let entry_path = entry.path();
+            let name = entry.file_name().to_string_lossy().to_lowercase();
+            let category = classify_storage_entry(&name);
+
+            if entry_path.is_dir() {
+                walk_storage_dir(&entry_path, category, &mut breakdown);
+            } else if let Ok(meta) = fs::metadata(&entry_path) {
+                breakdown.total += meta.len();
+            }
+        }
+    }
+
+    let accounted = breakdown.clients
+        + breakdown.libraries
+        + breakdown.natives
+        + breakdown.assets
+        + breakdown.java;
+
+    StorageUsage {
+        clients: breakdown.clients,
+        libraries: breakdown.libraries,
+        natives: breakdown.natives,
+        assets: breakdown.assets,
+        java: breakdown.java,
+        other: breakdown.total.saturating_sub(accounted),
+        total: breakdown.total,
+    }
+}
+
+struct StorageUsageCache {
+    root: PathBuf,
+    captured_at: Instant,
+    usage: StorageUsage,
+}
+
+const STORAGE_USAGE_CACHE_TTL: Duration = Duration::from_secs(30);
+
+static STORAGE_USAGE_CACHE: LazyLock<Mutex<Option<StorageUsageCache>>> =
+    LazyLock::new(|| Mutex::new(None));
+
 #[tauri::command]
-pub async fn get_storage_usage() -> StorageUsage {
-    tokio::task::spawn_blocking(|| {
-        let root = DATA.root_dir.lock().unwrap().clone();
+pub async fn get_storage_usage(force: Option<bool>) -> StorageUsage {
+    let force = force.unwrap_or(false);
+    let root = DATA.root_dir.lock().unwrap().clone();
 
-        let libraries = dir_size(&root.join("libraries"))
-            + dir_size(&root.join("libraries-fabric"))
-            + dir_size(&root.join("libraries-legacy"));
-
-        let natives = dir_size(&root.join("natives"))
-            + dir_size(&root.join("natives-macos-x64"))
-            + dir_size(&root.join("natives-macos-arm64"))
-            + dir_size(&root.join("natives-linux"))
-            + dir_size(&root.join("natives-legacy"))
-            + dir_size(&root.join("natives-legacy-linux"))
-            + dir_size(&root.join("natives-fabric"));
-
-        let assets = dir_size(&root.join("assets")) + dir_size(&root.join("assets-fabric"));
-
-        let mc_versions = dir_size(&root.join("minecraft-versions"));
-        let custom_clients_size = dir_size(&root.join("custom_clients"));
-
-        let mut java = 0u64;
-        let mut client_folders = 0u64;
-
-        if let Ok(entries) = fs::read_dir(&root) {
-            for entry in entries.flatten() {
-                let name = entry.file_name().to_string_lossy().to_lowercase();
-                let path = entry.path();
-
-                if !path.is_dir() {
-                    continue;
-                }
-
-                if name.starts_with("jdk") {
-                    java += dir_size(&path);
-                } else if !fs_utils::SYSTEM_DIRS.contains(&name.as_str()) {
-                    client_folders += dir_size(&path);
+    if !force {
+        if let Ok(cache) = STORAGE_USAGE_CACHE.lock() {
+            if let Some(cached) = cache.as_ref() {
+                if cached.root == root && cached.captured_at.elapsed() < STORAGE_USAGE_CACHE_TTL {
+                    return cached.usage.clone();
                 }
             }
         }
+    }
 
-        let clients = mc_versions + custom_clients_size + client_folders;
-        let total = dir_size(&root);
-        let accounted = clients + libraries + natives + assets + java;
-        let other = total.saturating_sub(accounted);
+    let root_for_scan = root.clone();
+    let usage = tokio::task::spawn_blocking(move || compute_storage_usage(&root_for_scan))
+        .await
+        .unwrap_or(StorageUsage {
+            clients: 0,
+            libraries: 0,
+            natives: 0,
+            assets: 0,
+            java: 0,
+            other: 0,
+            total: 0,
+        });
 
-        StorageUsage {
-            clients,
-            libraries,
-            natives,
-            assets,
-            java,
-            other,
-            total,
-        }
-    })
-    .await
-    .unwrap_or(StorageUsage {
-        clients: 0,
-        libraries: 0,
-        natives: 0,
-        assets: 0,
-        java: 0,
-        other: 0,
-        total: 0,
-    })
+    if let Ok(mut cache) = STORAGE_USAGE_CACHE.lock() {
+        *cache = Some(StorageUsageCache {
+            root,
+            captured_at: Instant::now(),
+            usage: usage.clone(),
+        });
+    }
+
+    usage
 }
 
 #[tauri::command]

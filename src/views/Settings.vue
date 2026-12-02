@@ -776,10 +776,10 @@ const storageUsage = ref<{
 } | null>(null);
 const storageLoading = ref(false);
 
-const loadStorageUsage = async () => {
+const loadStorageUsage = async (force = false) => {
     storageLoading.value = true;
     try {
-        storageUsage.value = await invoke("get_storage_usage");
+        storageUsage.value = await invoke("get_storage_usage", { force });
     } catch (e) {
         console.error("Failed to get storage usage", e);
     } finally {
@@ -1452,7 +1452,7 @@ const handleToastPositionChange = (position: string) => {
                                     {{ $t("settings.storage_usage") }}
                                 </h2>
                                 <button
-                                    @click="loadStorageUsage"
+                                    @click="loadStorageUsage(true)"
                                     class="btn btn-ghost btn-xs btn-square"
                                 >
                                     <RotateCcw

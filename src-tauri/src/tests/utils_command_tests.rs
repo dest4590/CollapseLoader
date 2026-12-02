@@ -1,4 +1,4 @@
-use crate::commands::utils::{decode_base64, dir_size, encode_base64, get_version};
+use crate::commands::utils::{compute_storage_usage, decode_base64, encode_base64, get_version};
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -66,14 +66,51 @@ fn get_version_returns_expected_metadata_keys() {
     assert!(version.get("development").is_some());
 }
 
+fn write_sized_file(path: &Path, size: usize) {
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent).expect("parent dir should be created");
+    }
+    fs::write(path, vec![0u8; size]).expect("test file should be written");
+}
+
 #[test]
-fn dir_size_sums_nested_files() {
-    let temp_dir = TempDir::new("dir_size");
-    let nested_dir = temp_dir.path().join("nested");
+fn compute_storage_usage_classifies_directories_in_one_pass() {
+    let temp_dir = TempDir::new("storage_usage");
+    let root = temp_dir.path();
 
-    fs::create_dir_all(&nested_dir).expect("nested dir should be created");
-    fs::write(temp_dir.path().join("root.txt"), [1u8; 5]).expect("root file should exist");
-    fs::write(nested_dir.join("child.txt"), [2u8; 7]).expect("nested file should exist");
+    write_sized_file(&root.join("config.json"), 3);
+    write_sized_file(&root.join("libraries").join("nested").join("a.jar"), 5);
+    write_sized_file(&root.join("libraries-fabric").join("b.jar"), 6);
+    write_sized_file(&root.join("natives").join("n.txt"), 2);
+    write_sized_file(&root.join("assets").join("c.txt"), 4);
+    write_sized_file(&root.join("minecraft-versions").join("mc.txt"), 7);
+    write_sized_file(&root.join("custom_clients").join("cc.txt"), 8);
+    write_sized_file(&root.join("jdk21").join("java.txt"), 9);
+    write_sized_file(&root.join("myclient").join("client.txt"), 10);
+    write_sized_file(&root.join("cache").join("cached.bin"), 11);
 
-    assert_eq!(dir_size(temp_dir.path()), 12);
+    let usage = compute_storage_usage(root);
+
+    assert_eq!(usage.libraries, 11);
+    assert_eq!(usage.natives, 2);
+    assert_eq!(usage.assets, 4);
+    assert_eq!(usage.clients, 25);
+    assert_eq!(usage.java, 9);
+    assert_eq!(usage.total, 65);
+    assert_eq!(usage.other, 14);
+}
+
+#[test]
+fn compute_storage_usage_returns_zeros_for_missing_root() {
+    let temp_dir = TempDir::new("storage_usage_missing");
+
+    let usage = compute_storage_usage(&temp_dir.path().join("missing"));
+
+    assert_eq!(usage.total, 0);
+    assert_eq!(usage.clients, 0);
+    assert_eq!(usage.libraries, 0);
+    assert_eq!(usage.natives, 0);
+    assert_eq!(usage.assets, 0);
+    assert_eq!(usage.java, 0);
+    assert_eq!(usage.other, 0);
 }
