@@ -165,6 +165,101 @@ fn select_download_asset(assets: &[GitHubAsset], extensions: &[&str]) -> Option<
         .map(|asset| asset.browser_download_url.clone())
 }
 
+#[cfg(target_os = "windows")]
+fn select_download_url(assets: &[GitHubAsset]) -> String {
+    let running_portable = std::env::current_exe()
+        .ok()
+        .and_then(|path| {
+            path.file_name()
+                .map(|name| name.to_string_lossy().to_ascii_lowercase())
+        })
+        .is_some_and(|name| name.contains("portable"));
+
+    if running_portable {
+        if let Some(portable) = assets.iter().find(|asset| {
+            let name = asset.name.to_ascii_lowercase();
+            name.contains("portable") && Data::has_extension(&asset.name, "exe")
+        }) {
+            return portable.browser_download_url.clone();
+        }
+    }
+
+    if let Some(msi) = select_download_asset(assets, &["msi"]) {
+        return msi;
+    }
+
+    let setup = assets.iter().find(|asset| {
+        let name = asset.name.to_ascii_lowercase();
+        Data::has_extension(&asset.name, "exe")
+            && (name.contains("setup") || name.contains("install"))
+            && !name.contains("portable")
+    });
+
+    setup
+        .or_else(|| {
+            assets
+                .iter()
+                .find(|asset| !asset.name.to_ascii_lowercase().contains("portable"))
+        })
+        .or_else(|| assets.first())
+        .map(|asset| asset.browser_download_url.clone())
+        .unwrap_or_default()
+}
+
+#[cfg(target_os = "macos")]
+fn select_download_url(assets: &[GitHubAsset]) -> String {
+    select_download_asset(assets, &["dmg"])
+        .or_else(|| select_download_asset(assets, &["zip"]))
+        .unwrap_or_default()
+}
+
+#[cfg(target_os = "linux")]
+fn select_download_url(assets: &[GitHubAsset]) -> String {
+    select_download_asset(assets, &linux_asset_extensions()).unwrap_or_default()
+}
+
+#[cfg(not(any(target_os = "windows", target_os = "macos", target_os = "linux")))]
+fn select_download_url(_assets: &[GitHubAsset]) -> String {
+    String::new()
+}
+
+#[cfg(target_os = "linux")]
+fn linux_asset_extensions() -> Vec<&'static str> {
+    if running_as_appimage() {
+        return vec!["AppImage"];
+    }
+
+    if command_exists("dpkg") {
+        vec!["deb", "AppImage"]
+    } else if command_exists("rpm") {
+        vec!["rpm", "AppImage"]
+    } else {
+        vec!["AppImage", "deb", "rpm"]
+    }
+}
+
+#[cfg(target_os = "linux")]
+fn running_as_appimage() -> bool {
+    if std::env::var_os("APPIMAGE").is_some_and(|value| !value.is_empty()) {
+        return true;
+    }
+
+    std::env::current_exe()
+        .ok()
+        .and_then(|path| {
+            path.extension()
+                .map(|ext| ext.to_string_lossy().to_string())
+        })
+        .is_some_and(|ext| ext.eq_ignore_ascii_case("AppImage"))
+}
+
+#[cfg(target_os = "linux")]
+fn command_exists(name: &str) -> bool {
+    std::env::var_os("PATH")
+        .map(|paths| std::env::split_paths(&paths).any(|dir| dir.join(name).is_file()))
+        .unwrap_or(false)
+}
+
 fn parse_release_changelog(body: &str) -> (Vec<ChangelogEntry>, Option<JsonValue>) {
     if let Some(content) = extract_changelog_json_block(body) {
         match parse_changelog_and_translations(&content) {
@@ -232,19 +327,7 @@ pub async fn check_for_updates() -> Result<UpdateInfo, String> {
         log_info!("Update check complete: Up to date ({})", release.tag_name);
     }
 
-    let download_url = if cfg!(target_os = "windows") {
-        select_download_asset(&release.assets, &["msi"])
-            .or_else(|| select_download_asset(&release.assets, &["exe"]))
-            .unwrap_or_default()
-    } else if cfg!(target_os = "macos") {
-        select_download_asset(&release.assets, &["dmg"])
-            .or_else(|| select_download_asset(&release.assets, &["zip"]))
-            .unwrap_or_default()
-    } else if cfg!(target_os = "linux") {
-        select_download_asset(&release.assets, &["AppImage", "deb", "rpm"]).unwrap_or_default()
-    } else {
-        String::new()
-    };
+    let download_url = select_download_url(&release.assets);
 
     if download_url.is_empty() {
         #[cfg(target_os = "windows")]
@@ -303,175 +386,373 @@ pub async fn download_and_install_update(download_url: String) -> Result<(), Str
 
     log_debug!("Downloaded {} MB", bytes.len() / (1024 * 1024));
 
-    let temp_dir = std::env::temp_dir();
-    let file_name = download_url
-        .rsplit('/')
-        .next()
-        .unwrap_or("update.msi")
-        .split(['?', '#'])
-        .next()
-        .unwrap_or("update.msi")
-        .trim_end_matches(['/', '\\']);
-    let temp_file = temp_dir.join(file_name);
+    let file_name = file_name_from_url(&download_url);
+    let temp_file = std::env::temp_dir().join(&file_name);
 
     log_debug!("Writing update to temp file: {:?}", temp_file);
-
-    if !file_name.to_lowercase().ends_with(".msi") {
-        log_error!("Downloaded file is not an MSI installer: {}", file_name);
-        return Err(format!(
-            "Downloaded file is not an MSI. Please download manually from {download_url}"
-        ));
-    }
 
     std::fs::write(&temp_file, bytes).map_err(|e| {
         log_error!("Failed to write update file to temp directory: {}", e);
         format!("Failed to write update file: {e}")
     })?;
 
-    #[cfg(target_os = "windows")]
-    {
-        use std::io::Write;
-        use std::os::windows::process::CommandExt;
+    install_update(&temp_file, &file_name)
+}
 
-        let current_exe_name = std::env::current_exe()
-            .ok()
-            .and_then(|p| p.file_name().map(|s| s.to_string_lossy().to_string()))
-            .unwrap_or_else(|| "collapseloader.exe".to_string());
-        log_debug!("Current executable name: {}", current_exe_name);
+pub(crate) fn file_name_from_url(download_url: &str) -> String {
+    let without_fragment = download_url
+        .split(['?', '#'])
+        .next()
+        .unwrap_or(download_url);
+    let name = without_fragment
+        .rsplit('/')
+        .next()
+        .unwrap_or("")
+        .trim_end_matches(['/', '\\']);
 
-        let msi_path = temp_file.to_string_lossy().to_string();
-        let script_path = std::env::temp_dir().join("cl_update_and_restart.bat");
-        log_debug!("Updater script path: {:?}", script_path);
+    if name.is_empty() {
+        "collapse-update".to_string()
+    } else {
+        name.to_string()
+    }
+}
 
-        let quoted_msi = msi_path;
+#[cfg(any(target_os = "windows", target_os = "macos", target_os = "linux"))]
+fn schedule_exit() {
+    std::thread::spawn(|| {
+        std::thread::sleep(std::time::Duration::from_millis(700));
+        std::process::exit(0);
+    });
+}
 
-        let script_content = format!(
+#[cfg(target_os = "windows")]
+fn escape_batch(value: &str) -> String {
+    value.replace('%', "%%")
+}
+
+#[cfg(target_os = "windows")]
+fn install_update(temp_file: &std::path::Path, file_name: &str) -> Result<(), String> {
+    use std::io::Write;
+    use std::os::windows::process::CommandExt;
+
+    let lower = file_name.to_ascii_lowercase();
+    let current_exe = std::env::current_exe()
+        .map_err(|e| format!("Failed to resolve current executable: {e}"))?;
+    let current_exe_name = current_exe
+        .file_name()
+        .map(|s| s.to_string_lossy().to_string())
+        .unwrap_or_else(|| "collapseloader.exe".to_string());
+    let current_exe_path = current_exe.to_string_lossy().to_string();
+
+    let asset_path = temp_file.to_string_lossy().to_string();
+    let script_path = std::env::temp_dir().join("cl_update_and_restart.bat");
+
+    let exe = escape_batch(&current_exe_name);
+    let asset = escape_batch(&asset_path);
+    let target = escape_batch(&current_exe_path);
+
+    let launch_installed = r#"set "EXE_PATH=%ProgramFiles%\collapseloader\collapseloader.exe"
+if not exist "%EXE_PATH%" call set "EXE_PATH=%%ProgramFiles(x86)%%\collapseloader\collapseloader.exe"
+if not exist "%EXE_PATH%" set "EXE_PATH=%LocalAppData%\Programs\collapseloader\collapseloader.exe"
+if exist "%EXE_PATH%" start "" "%EXE_PATH%""#;
+
+    let script_content = if lower.ends_with(".msi") {
+        format!(
             r#"@echo off
 setlocal enabledelayedexpansion
-echo Waiting for process {current_exe_name} to exit...
 :waitloop
-tasklist /FI "IMAGENAME eq {current_exe_name}" | find /I "{current_exe_name}" >nul
+tasklist /FI "IMAGENAME eq {exe}" | find /I "{exe}" >nul
 if %ERRORLEVEL%==0 (
     timeout /t 1 >nul
     goto waitloop
 )
-echo Installing update silently...
-msiexec /i "{quoted_msi}" /qn /norestart >nul 2>&1
-set "TP1=%ProgramFiles%\collapseloader\collapseloader.exe"
-call set "TP2=%%ProgramFiles(x86)%%\collapseloader\collapseloader.exe"
-set "TP3=%LocalAppData%\Programs\collapseloader\collapseloader.exe"
-
-set "EXE_PATH=%ProgramFiles%\collapseloader\collapseloader.exe"
-if not exist "%EXE_PATH%" call set "EXE_PATH=%%ProgramFiles(x86)%%\collapseloader\collapseloader.exe"
-if not exist "%EXE_PATH%" set "EXE_PATH=%LocalAppData%\Programs\collapseloader\collapseloader.exe"
-
-if exist "%EXE_PATH%" (
-    echo Launching updated application...
-    start "" "%EXE_PATH%"
-) else (
-    echo Could not locate installed application. Please start it manually.
-    echo Tried paths:
-    echo   !TP1!
-    echo   !TP2!
-    echo   !TP3!
-    timeout /t 5 >nul
-)
-
-del "{quoted_msi}" >nul 2>&1
+msiexec /i "{asset}" /qn /norestart >nul 2>&1
+{launch_installed}
+del "{asset}" >nul 2>&1
 exit
 "#
-        );
+        )
+    } else if lower.ends_with(".exe") && lower.contains("portable") {
+        format!(
+            r#"@echo off
+setlocal enabledelayedexpansion
+:waitloop
+tasklist /FI "IMAGENAME eq {exe}" | find /I "{exe}" >nul
+if %ERRORLEVEL%==0 (
+    timeout /t 1 >nul
+    goto waitloop
+)
+copy /Y "{asset}" "{target}" >nul 2>&1
+start "" "{target}"
+del "{asset}" >nul 2>&1
+exit
+"#
+        )
+    } else if lower.ends_with(".exe") {
+        format!(
+            r#"@echo off
+setlocal enabledelayedexpansion
+:waitloop
+tasklist /FI "IMAGENAME eq {exe}" | find /I "{exe}" >nul
+if %ERRORLEVEL%==0 (
+    timeout /t 1 >nul
+    goto waitloop
+)
+start /wait "" "{asset}" /S
+{launch_installed}
+del "{asset}" >nul 2>&1
+exit
+"#
+        )
+    } else {
+        return Err(format!("Unsupported Windows update asset: {file_name}"));
+    };
 
-        {
-            let mut file = std::fs::File::create(&script_path)
-                .map_err(|e| format!("Failed to create updater script: {e}"))?;
-            file.write_all(script_content.as_bytes())
-                .map_err(|e| format!("Failed to write updater script: {e}"))?;
-            log_debug!("Updater script created successfully.");
-        }
+    let mut file = std::fs::File::create(&script_path)
+        .map_err(|e| format!("Failed to create updater script: {e}"))?;
+    file.write_all(script_content.as_bytes())
+        .map_err(|e| format!("Failed to write updater script: {e}"))?;
+    drop(file);
 
-        let mut cmd = std::process::Command::new("cmd.exe");
-        cmd.args(["/C", "start", "", &script_path.to_string_lossy()]);
-        const DETACHED_PROCESS: u32 = 0x0000_0008;
-        cmd.creation_flags(DETACHED_PROCESS);
-        cmd.spawn().map_err(|e| {
-            log_error!("Failed to launch updater script: {}", e);
-            format!("Failed to launch updater script: {e}")
-        })?;
+    let mut cmd = std::process::Command::new("cmd.exe");
+    cmd.args(["/C", "start", "", &script_path.to_string_lossy()]);
+    const DETACHED_PROCESS: u32 = 0x0000_0008;
+    cmd.creation_flags(DETACHED_PROCESS);
+    cmd.spawn().map_err(|e| {
+        log_error!("Failed to launch updater script: {}", e);
+        format!("Failed to launch updater script: {e}")
+    })?;
 
-        log_info!("Updater script launched. Exiting application to allow update.");
-        std::process::exit(0);
+    log_info!("Updater script launched. Exiting application to allow update.");
+    schedule_exit();
+    Ok(())
+}
+
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+fn shell_quote(value: &str) -> String {
+    format!("'{}'", value.replace('\'', "'\\''"))
+}
+
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+fn write_script(path: &std::path::Path, content: &str) -> Result<(), String> {
+    use std::io::Write;
+    let mut file =
+        std::fs::File::create(path).map_err(|e| format!("Failed to create updater script: {e}"))?;
+    file.write_all(content.as_bytes())
+        .map_err(|e| format!("Failed to write updater script: {e}"))?;
+    Ok(())
+}
+
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+fn spawn_unix_script(path: &std::path::Path) -> Result<(), String> {
+    use std::os::unix::process::CommandExt;
+
+    let mut cmd = std::process::Command::new("sh");
+    cmd.arg(path)
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .process_group(0);
+
+    cmd.spawn().map_err(|e| {
+        log_error!("Failed to launch updater script: {}", e);
+        format!("Failed to launch updater script: {e}")
+    })?;
+    Ok(())
+}
+
+#[cfg(target_os = "macos")]
+const MACOS_UPDATE_SCRIPT: &str = r#"#!/bin/sh
+APP_PID=__PID__
+ASSET=__ASSET__
+DEST=__DEST__
+WAIT=0
+while kill -0 "$APP_PID" 2>/dev/null && [ "$WAIT" -lt 120 ]; do
+    sleep 1
+    WAIT=$((WAIT + 1))
+done
+if kill -0 "$APP_PID" 2>/dev/null; then exit 1; fi
+WORK="$(mktemp -d "${TMPDIR:-/tmp}/clupdate.XXXXXX")" || exit 1
+MOUNT=""
+SRC=""
+case "$ASSET" in
+    *.dmg)
+        MOUNT="$WORK/mnt"
+        mkdir -p "$MOUNT"
+        hdiutil attach "$ASSET" -nobrowse -readonly -mountpoint "$MOUNT" >/dev/null 2>&1 || exit 1
+        SRC="$(find "$MOUNT" -maxdepth 2 -name '*.app' -type d | head -n 1)"
+        ;;
+    *.zip)
+        ditto -x -k "$ASSET" "$WORK" >/dev/null 2>&1 || exit 1
+        SRC="$(find "$WORK" -maxdepth 3 -name '*.app' -type d | head -n 1)"
+        ;;
+    *)
+        exit 1
+        ;;
+esac
+if [ -z "$SRC" ] || [ ! -d "$SRC" ] || [ -z "$DEST" ]; then
+    if [ -n "$MOUNT" ]; then hdiutil detach "$MOUNT" >/dev/null 2>&1; fi
+    rm -rf "$WORK"
+    exit 1
+fi
+rm -rf "$DEST"
+mkdir -p "$(dirname "$DEST")"
+cp -R "$SRC" "$DEST" || exit 1
+if [ -n "$MOUNT" ]; then hdiutil detach "$MOUNT" >/dev/null 2>&1; fi
+rm -rf "$WORK"
+rm -f "$ASSET"
+xattr -dr com.apple.quarantine "$DEST" >/dev/null 2>&1
+open "$DEST"
+"#;
+
+#[cfg(target_os = "macos")]
+fn current_app_bundle() -> Option<std::path::PathBuf> {
+    let exe = std::env::current_exe().ok()?;
+    let bundle = exe
+        .ancestors()
+        .find(|path| path.extension().and_then(|ext| ext.to_str()) == Some("app"))?;
+
+    if bundle.to_string_lossy().contains("/AppTranslocation/") {
+        return None;
     }
 
-    #[cfg(target_os = "macos")]
-    {
-        let mount_point = "/Volumes/CollapseLoaderTmp";
-        let status = std::process::Command::new("hdiutil")
-            .args([
-                "attach",
-                temp_file.to_str().unwrap(),
-                "-mountpoint",
-                mount_point,
-            ])
-            .status()
-            .map_err(|e| format!("Failed to mount dmg: {e}"))?;
-        if !status.success() {
-            return Err("Failed to mount dmg".into());
-        }
-        let app_src = format!("{mount_point}/CollapseLoader.app");
-        let status = std::process::Command::new("cp")
-            .args(["-R", &app_src, "/Applications/"])
-            .status()
-            .map_err(|e| format!("Failed to copy app: {e}"))?;
-        if !status.success() {
-            let _ = std::process::Command::new("hdiutil")
-                .args(["detach", mount_point])
-                .status();
-            return Err("Не удалось скопировать приложение".into());
-        }
-        let _ = std::process::Command::new("hdiutil")
-            .args(["detach", mount_point])
-            .status();
-        let _ = std::process::Command::new("open")
-            .arg("/Applications/CollapseLoader.app")
-            .status();
-        std::process::exit(0);
+    Some(bundle.to_path_buf())
+}
+
+#[cfg(target_os = "macos")]
+fn install_update(temp_file: &std::path::Path, file_name: &str) -> Result<(), String> {
+    let lower = file_name.to_ascii_lowercase();
+    if !lower.ends_with(".dmg") && !lower.ends_with(".zip") {
+        return Err(format!("Unsupported macOS update asset: {file_name}"));
     }
-    #[cfg(target_os = "linux")]
-    {
-        if file_name.ends_with(".AppImage") {
-            std::process::Command::new("chmod")
-                .args(["+x", temp_file.to_str().unwrap()])
-                .status()
-                .map_err(|e| format!("chmod failed: {e}"))?;
-            std::process::Command::new(temp_file.to_str().unwrap())
-                .spawn()
-                .map_err(|e| format!("failed to start AppImage: {e}"))?;
-        } else if file_name.ends_with(".deb") {
-            let status = std::process::Command::new("sudo")
-                .args(["dpkg", "-i", temp_file.to_str().unwrap()])
-                .status()
-                .map_err(|e| format!("dpkg install failed: {e}"))?;
-            if !status.success() {
-                return Err("dpkg error".into());
-            }
-        } else if file_name.ends_with(".rpm") {
-            let status = std::process::Command::new("sudo")
-                .args(["rpm", "-i", temp_file.to_str().unwrap()])
-                .status()
-                .map_err(|e| format!("rpm install failed: {e}"))?;
-            if !status.success() {
-                return Err("rpm error".into());
-            }
-        } else {
-            return Err(format!("Unsupported Linux asset: {file_name}"));
-        }
-        std::process::exit(0);
+
+    let destination = current_app_bundle()
+        .unwrap_or_else(|| std::path::PathBuf::from("/Applications/CollapseLoader.app"));
+    let script_path = std::env::temp_dir().join("cl_update_and_restart.sh");
+    let script = MACOS_UPDATE_SCRIPT
+        .replace("__PID__", &std::process::id().to_string())
+        .replace("__ASSET__", &shell_quote(&temp_file.to_string_lossy()))
+        .replace("__DEST__", &shell_quote(&destination.to_string_lossy()));
+
+    write_script(&script_path, &script)?;
+    spawn_unix_script(&script_path)?;
+
+    log_info!("Updater script launched. Exiting application to allow update.");
+    schedule_exit();
+    Ok(())
+}
+
+#[cfg(target_os = "linux")]
+const LINUX_UPDATE_SCRIPT: &str = r#"#!/bin/sh
+APP_PID=__PID__
+ASSET=__ASSET__
+TARGET=__TARGET__
+EXE=__EXE__
+WAIT=0
+while kill -0 "$APP_PID" 2>/dev/null && [ "$WAIT" -lt 120 ]; do
+    sleep 1
+    WAIT=$((WAIT + 1))
+done
+if kill -0 "$APP_PID" 2>/dev/null; then exit 1; fi
+LOWER=$(printf '%s' "$ASSET" | tr '[:upper:]' '[:lower:]')
+CLEANUP=1
+case "$LOWER" in
+    *.appimage)
+        if [ -n "$TARGET" ]; then
+            if [ -w "$(dirname "$TARGET")" ]; then
+                cp -f "$ASSET" "$TARGET"
+                chmod +x "$TARGET"
+            elif command -v pkexec >/dev/null 2>&1; then
+                pkexec install -m 755 "$ASSET" "$TARGET"
+            else
+                chmod +x "$ASSET"
+                TARGET="$ASSET"
+            fi
+        else
+            chmod +x "$ASSET"
+            TARGET="$ASSET"
+        fi
+        ;;
+    *.deb)
+        if command -v pkexec >/dev/null 2>&1; then
+            pkexec dpkg -i "$ASSET"
+        elif sudo -n true >/dev/null 2>&1; then
+            sudo -n dpkg -i "$ASSET"
+        else
+            x-terminal-emulator -e "sudo dpkg -i \"$ASSET\"" >/dev/null 2>&1
+            CLEANUP=0
+        fi
+        ;;
+    *.rpm)
+        if command -v pkexec >/dev/null 2>&1; then
+            pkexec rpm -U "$ASSET"
+        elif sudo -n true >/dev/null 2>&1; then
+            sudo -n rpm -U "$ASSET"
+        else
+            x-terminal-emulator -e "sudo rpm -U \"$ASSET\"" >/dev/null 2>&1
+            CLEANUP=0
+        fi
+        ;;
+    *)
+        exit 1
+        ;;
+esac
+if [ "$CLEANUP" = "1" ] && [ "$TARGET" != "$ASSET" ]; then
+    rm -f "$ASSET"
+fi
+if [ -n "$TARGET" ] && [ -x "$TARGET" ]; then
+    exec "$TARGET"
+fi
+if [ -n "$EXE" ] && [ -x "$EXE" ]; then
+    exec "$EXE"
+fi
+"#;
+
+#[cfg(target_os = "linux")]
+fn install_update(temp_file: &std::path::Path, file_name: &str) -> Result<(), String> {
+    let lower = file_name.to_ascii_lowercase();
+    if !lower.ends_with(".appimage") && !lower.ends_with(".deb") && !lower.ends_with(".rpm") {
+        return Err(format!("Unsupported Linux update asset: {file_name}"));
     }
-    #[cfg(not(any(target_os = "windows", target_os = "macos", target_os = "linux")))]
-    {
-        Err("Auto-update not supported on this platform".to_string())
-    }
+
+    let current_exe = std::env::current_exe()
+        .map(|path| path.to_string_lossy().to_string())
+        .unwrap_or_default();
+
+    let appimage_target = if lower.ends_with(".appimage") {
+        std::env::var_os("APPIMAGE")
+            .map(|path| path.to_string_lossy().to_string())
+            .filter(|path| !path.is_empty())
+            .or_else(|| {
+                if current_exe.to_ascii_lowercase().ends_with(".appimage") {
+                    Some(current_exe.clone())
+                } else {
+                    None
+                }
+            })
+            .unwrap_or_default()
+    } else {
+        String::new()
+    };
+
+    let script_path = std::env::temp_dir().join("cl_update_and_restart.sh");
+    let script = LINUX_UPDATE_SCRIPT
+        .replace("__PID__", &std::process::id().to_string())
+        .replace("__ASSET__", &shell_quote(&temp_file.to_string_lossy()))
+        .replace("__TARGET__", &shell_quote(&appimage_target))
+        .replace("__EXE__", &shell_quote(&current_exe));
+
+    write_script(&script_path, &script)?;
+    spawn_unix_script(&script_path)?;
+
+    log_info!("Updater script launched. Exiting application to allow update.");
+    schedule_exit();
+    Ok(())
+}
+
+#[cfg(not(any(target_os = "windows", target_os = "macos", target_os = "linux")))]
+fn install_update(_temp_file: &std::path::Path, _file_name: &str) -> Result<(), String> {
+    Err("Auto-update not supported on this platform".to_string())
 }
 
 #[tauri::command]

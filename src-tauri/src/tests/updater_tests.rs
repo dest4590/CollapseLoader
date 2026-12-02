@@ -1,6 +1,6 @@
 use crate::commands::updater::{
-    compare_versions, extract_changelog_json_block, parse_changelog_and_translations,
-    parse_version, parse_version_component, truncate_str,
+    compare_versions, extract_changelog_json_block, file_name_from_url,
+    parse_changelog_and_translations, parse_version, parse_version_component, truncate_str,
 };
 use std::cmp::Ordering;
 
@@ -30,6 +30,34 @@ fn compare_versions_orders_versions_correctly() {
         Ordering::Greater
     );
     assert_eq!(compare_versions("1.2.3", "1.2.3").unwrap(), Ordering::Equal);
+}
+
+#[test]
+fn file_name_from_url_extracts_asset_name() {
+    assert_eq!(
+        file_name_from_url(
+            "https://github.com/dest4590/CollapseLoader/releases/download/v1.5.0/CollapseLoader_1.5.0_amd64.AppImage"
+        ),
+        "CollapseLoader_1.5.0_amd64.AppImage"
+    );
+}
+
+#[test]
+fn file_name_from_url_strips_query_and_fragment() {
+    assert_eq!(
+        file_name_from_url(
+            "https://example.com/CollapseLoader_1.5.0_x64-setup.exe?token=abc#fragment"
+        ),
+        "CollapseLoader_1.5.0_x64-setup.exe"
+    );
+}
+
+#[test]
+fn file_name_from_url_falls_back_for_empty_name() {
+    assert_eq!(
+        file_name_from_url("https://example.com/"),
+        "collapse-update"
+    );
 }
 
 #[test]
