@@ -20,6 +20,7 @@ import {
     Database,
 } from "@lucide/vue";
 import type { Client } from "@shared/types/ui";
+import EmptyStateCat from "@shared/components/common/EmptyStateCat.vue";
 
 interface Account {
     id: string;
@@ -466,8 +467,12 @@ const handleKeydown = (e: KeyboardEvent) => {
 
                 <div
                     v-else-if="query.trim()"
-                    class="py-10 text-center text-base-content/40 text-sm"
+                    class="py-6 text-center text-base-content/40 text-sm flex flex-col items-center"
                 >
+                    <EmptyStateCat
+                        class="w-28 h-auto mb-1 text-base-content/30"
+                        :label="t('spotlight.no_results')"
+                    />
                     {{ t("spotlight.no_results") }}
                 </div>
 
