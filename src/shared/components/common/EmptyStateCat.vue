@@ -1,6 +1,6 @@
 <template>
     <svg
-        class="cat-easter-egg select-none"
+        class="empty-state-cat select-none"
         viewBox="-0.16 77.72 151.16 113.92"
         role="img"
         :aria-label="label"
@@ -16,7 +16,7 @@ defineProps<{
 </script>
 
 <style scoped>
-.cat-easter-egg {
+.empty-state-cat {
     color: currentColor;
 }
 </style>
