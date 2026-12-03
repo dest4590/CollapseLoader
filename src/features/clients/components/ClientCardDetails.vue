@@ -33,24 +33,24 @@ const emit = defineEmits([
 const candidateUrls = ref<string[]>([]);
 const loadedUrls = ref<string[]>([]);
 const failedUrls = ref<Set<string>>(new Set());
-const waitingTimedOut = ref(false);
-let timeoutId: number | null = null;
+const showPlaceholder = ref(false);
+let placeholderTimer: number | null = null;
 
-const stopWaitingTimeout = () => {
-    if (timeoutId !== null) {
-        window.clearTimeout(timeoutId);
-        timeoutId = null;
+const stopPlaceholderTimer = () => {
+    if (placeholderTimer !== null) {
+        window.clearTimeout(placeholderTimer);
+        placeholderTimer = null;
     }
 };
 
-const armWaitingTimeout = () => {
-    if (timeoutId !== null || waitingTimedOut.value) return;
-    timeoutId = window.setTimeout(() => {
-        timeoutId = null;
+const schedulePlaceholder = () => {
+    stopPlaceholderTimer();
+    placeholderTimer = window.setTimeout(() => {
+        placeholderTimer = null;
         if (visibleUrls.value.length === 0) {
-            waitingTimedOut.value = true;
+            showPlaceholder.value = true;
         }
-    }, 6000);
+    }, 350);
 };
 
 watch(
@@ -59,12 +59,12 @@ watch(
         if (candidateUrls.value.length > 0) return;
         if (!urls || urls.length === 0) return;
         candidateUrls.value = [...urls];
-        armWaitingTimeout();
+        schedulePlaceholder();
     },
     { immediate: true }
 );
 
-onBeforeUnmount(stopWaitingTimeout);
+onBeforeUnmount(stopPlaceholderTimer);
 
 const visibleUrls = computed(() =>
     candidateUrls.value.filter((url) => loadedUrls.value.includes(url))
@@ -82,7 +82,7 @@ const isLoadingScreenshots = computed(
     () =>
         visibleUrls.value.length === 0 &&
         pendingCount.value > 0 &&
-        !waitingTimedOut.value
+        !showPlaceholder.value
 );
 
 const emitDetailsUpdate = () => {
