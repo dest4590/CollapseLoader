@@ -33,24 +33,29 @@ const emit = defineEmits([
 const candidateUrls = ref<string[]>([]);
 const loadedUrls = ref<string[]>([]);
 const failedUrls = ref<Set<string>>(new Set());
-const showPlaceholder = ref(false);
-let placeholderTimer: number | null = null;
+const firstSettled = ref(false);
+const revealed = ref(false);
+let firstSettleTimer: number | null = null;
 
-const stopPlaceholderTimer = () => {
-    if (placeholderTimer !== null) {
-        window.clearTimeout(placeholderTimer);
-        placeholderTimer = null;
+const stopFirstSettleTimer = () => {
+    if (firstSettleTimer !== null) {
+        window.clearTimeout(firstSettleTimer);
+        firstSettleTimer = null;
     }
 };
 
-const schedulePlaceholder = () => {
-    stopPlaceholderTimer();
-    placeholderTimer = window.setTimeout(() => {
-        placeholderTimer = null;
-        if (visibleUrls.value.length === 0) {
-            showPlaceholder.value = true;
-        }
-    }, 350);
+const markFirstSettled = () => {
+    if (firstSettled.value) return;
+    firstSettled.value = true;
+    stopFirstSettleTimer();
+};
+
+const armFirstSettleTimer = () => {
+    stopFirstSettleTimer();
+    firstSettleTimer = window.setTimeout(() => {
+        firstSettleTimer = null;
+        markFirstSettled();
+    }, 8000);
 };
 
 watch(
@@ -59,30 +64,23 @@ watch(
         if (candidateUrls.value.length > 0) return;
         if (!urls || urls.length === 0) return;
         candidateUrls.value = [...urls];
-        schedulePlaceholder();
+        armFirstSettleTimer();
     },
     { immediate: true }
 );
 
-onBeforeUnmount(stopPlaceholderTimer);
+onBeforeUnmount(stopFirstSettleTimer);
 
 const visibleUrls = computed(() =>
     candidateUrls.value.filter((url) => loadedUrls.value.includes(url))
 );
 
-const pendingCount = computed(
-    () =>
-        candidateUrls.value.filter(
-            (url) =>
-                !loadedUrls.value.includes(url) && !failedUrls.value.has(url)
-        ).length
+const renderedCandidates = computed(() =>
+    revealed.value ? candidateUrls.value : candidateUrls.value.slice(0, 1)
 );
 
 const isLoadingScreenshots = computed(
-    () =>
-        visibleUrls.value.length === 0 &&
-        pendingCount.value > 0 &&
-        !showPlaceholder.value
+    () => candidateUrls.value.length > 0 && !firstSettled.value
 );
 
 const emitDetailsUpdate = () => {
@@ -102,10 +100,19 @@ const handleImageLoad = (url: string) => {
     if (!loadedUrls.value.includes(url)) {
         loadedUrls.value = [...loadedUrls.value, url];
     }
+    markFirstSettled();
+    revealed.value = true;
     emitDetailsUpdate();
 };
 
 const handleImageError = (url: string) => {
+    if (!firstSettled.value) {
+        markFirstSettled();
+        failedUrls.value = new Set(candidateUrls.value);
+        loadedUrls.value = [];
+        emitDetailsUpdate();
+        return;
+    }
     loadedUrls.value = loadedUrls.value.filter((item) => item !== url);
     failedUrls.value = new Set(failedUrls.value).add(url);
     emitDetailsUpdate();
@@ -161,7 +168,7 @@ const handleScreenshotClick = (event: MouseEvent, url: string) => {
                     :class="visibleUrls.length > 0 ? 'gap-2' : 'gap-0'"
                 >
                     <div
-                        v-for="(screenshot, index) in candidateUrls"
+                        v-for="(screenshot, index) in renderedCandidates"
                         v-show="!failedUrls.has(screenshot)"
                         :key="screenshot"
                         class="screenshot-container group"
