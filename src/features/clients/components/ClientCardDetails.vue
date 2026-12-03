@@ -1,11 +1,13 @@
 <script setup lang="ts">
+import { computed, onBeforeUnmount, ref, watch } from "vue";
 import { Camera, ZoomIn } from "@lucide/vue";
 import { useI18n } from "vue-i18n";
 import type { Client, ClientDetails } from "@shared/types/ui";
+import EmptyStateCat from "@shared/components/common/EmptyStateCat.vue";
 
 const { t } = useI18n();
 
-defineProps<{
+const props = defineProps<{
     client: Client;
     clientDetails: ClientDetails | null;
     isLoadingDetails: boolean;
@@ -28,7 +30,90 @@ const emit = defineEmits([
     "open-source-link",
 ]);
 
-const handleScreenshotClick = (event: MouseEvent, index: number) => {
+const candidateUrls = ref<string[]>([]);
+const loadedUrls = ref<string[]>([]);
+const failedUrls = ref<Set<string>>(new Set());
+const waitingTimedOut = ref(false);
+let timeoutId: number | null = null;
+
+const stopWaitingTimeout = () => {
+    if (timeoutId !== null) {
+        window.clearTimeout(timeoutId);
+        timeoutId = null;
+    }
+};
+
+const armWaitingTimeout = () => {
+    if (timeoutId !== null || waitingTimedOut.value) return;
+    timeoutId = window.setTimeout(() => {
+        timeoutId = null;
+        if (visibleUrls.value.length === 0) {
+            waitingTimedOut.value = true;
+        }
+    }, 6000);
+};
+
+watch(
+    () => props.clientDetails?.screenshot_urls,
+    (urls) => {
+        if (candidateUrls.value.length > 0) return;
+        if (!urls || urls.length === 0) return;
+        candidateUrls.value = [...urls];
+        armWaitingTimeout();
+    },
+    { immediate: true }
+);
+
+onBeforeUnmount(stopWaitingTimeout);
+
+const visibleUrls = computed(() =>
+    candidateUrls.value.filter((url) => loadedUrls.value.includes(url))
+);
+
+const pendingCount = computed(
+    () =>
+        candidateUrls.value.filter(
+            (url) =>
+                !loadedUrls.value.includes(url) && !failedUrls.value.has(url)
+        ).length
+);
+
+const isLoadingScreenshots = computed(
+    () =>
+        visibleUrls.value.length === 0 &&
+        pendingCount.value > 0 &&
+        !waitingTimedOut.value
+);
+
+const emitDetailsUpdate = () => {
+    if (!props.clientDetails) return;
+    emit("update:client-details", {
+        ...props.clientDetails,
+        screenshot_urls: visibleUrls.value,
+    });
+};
+
+const handleImageLoad = (url: string) => {
+    if (failedUrls.value.has(url)) {
+        failedUrls.value = new Set(
+            [...failedUrls.value].filter((item) => item !== url)
+        );
+    }
+    if (!loadedUrls.value.includes(url)) {
+        loadedUrls.value = [...loadedUrls.value, url];
+    }
+    emitDetailsUpdate();
+};
+
+const handleImageError = (url: string) => {
+    loadedUrls.value = loadedUrls.value.filter((item) => item !== url);
+    failedUrls.value = new Set(failedUrls.value).add(url);
+    emitDetailsUpdate();
+};
+
+const handleScreenshotClick = (event: MouseEvent, url: string) => {
+    const index = visibleUrls.value.indexOf(url);
+    if (index === -1) return;
     emit("screenshot-click", event, index);
 };
 </script>
@@ -56,68 +141,58 @@ const handleScreenshotClick = (event: MouseEvent, index: number) => {
                     </button>
                 </div>
 
+                <div v-if="isLoadingScreenshots" class="text-center py-6">
+                    <div class="loading loading-spinner loading-md"></div>
+                </div>
+
                 <div
-                    v-if="
-                        clientDetails.screenshot_urls &&
-                        clientDetails.screenshot_urls.length > 0
-                    "
-                    class="screenshots-section"
+                    v-else-if="visibleUrls.length === 0"
+                    class="text-center py-6 text-base-content/60 flex flex-col items-center"
                 >
-                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <EmptyStateCat
+                        class="w-40 h-auto mb-2 text-base-content/60"
+                        :label="t('client.details.no_screenshots')"
+                    />
+                    <p>{{ t("client.details.no_screenshots") }}</p>
+                </div>
+
+                <div
+                    class="screenshots-section grid grid-cols-1 sm:grid-cols-2"
+                    :class="visibleUrls.length > 0 ? 'gap-2' : 'gap-0'"
+                >
+                    <div
+                        v-for="(screenshot, index) in candidateUrls"
+                        v-show="!failedUrls.has(screenshot)"
+                        :key="screenshot"
+                        class="screenshot-container group"
+                    >
                         <div
-                            v-for="(
-                                screenshot, index
-                            ) in clientDetails.screenshot_urls"
-                            :key="index"
-                            class="screenshot-container group"
+                            class="relative overflow-hidden rounded border border-base-content/10 cursor-pointer"
+                            @click.stop="
+                                handleScreenshotClick($event, screenshot)
+                            "
                         >
-                            <div
-                                class="relative overflow-hidden rounded border border-base-content/10 cursor-pointer"
-                                @click.stop="
-                                    handleScreenshotClick($event, index)
+                            <img
+                                :src="screenshot"
+                                :alt="`${client.name} screenshot ${index + 1}`"
+                                class="w-full h-auto block transition-opacity duration-200 group-hover:brightness-110"
+                                :class="
+                                    loadedUrls.includes(screenshot)
+                                        ? 'opacity-100'
+                                        : 'opacity-0'
                                 "
+                                @load="handleImageLoad(screenshot)"
+                                @error="handleImageError(screenshot)"
+                            />
+                            <div
+                                class="absolute inset-0 bg-black/0 group-hover:bg-black/20 transition-colors duration-200 flex items-center justify-center pointer-events-none"
                             >
-                                <img
-                                    :src="screenshot"
-                                    :alt="`${client.name} screenshot ${index + 1}`"
-                                    class="w-full h-36 object-cover transition-all duration-200 group-hover:scale-105"
-                                    @load="
-                                        ($event.target as HTMLImageElement)
-                                            .closest('.screenshot-container')
-                                            ?.setAttribute('style', '')
-                                    "
-                                    @error="
-                                        const container = ($event.target as HTMLImageElement)
-                                            .closest('.screenshot-container');
-                                        if (container) {
-                                            container.setAttribute('style', 'display:none');
-                                        }
-                                        if (clientDetails?.screenshot_urls) {
-                                            const idx = clientDetails.screenshot_urls.indexOf(screenshot);
-                                            if (idx !== -1) {
-                                                const updated = {
-                                                    ...clientDetails,
-                                                    screenshot_urls: [...clientDetails.screenshot_urls],
-                                                };
-                                                updated.screenshot_urls.splice(idx, 1);
-                                                emit('update:client-details', updated);
-                                            }
-                                        }
-                                    "
+                                <ZoomIn
+                                    class="w-6 h-6 text-white opacity-0 group-hover:opacity-100 transition-opacity duration-200"
                                 />
-                                <div
-                                    class="absolute inset-0 bg-black/0 group-hover:bg-black/20 transition-colors duration-200 flex items-center justify-center pointer-events-none"
-                                >
-                                    <ZoomIn
-                                        class="w-6 h-6 text-white opacity-0 group-hover:opacity-100 transition-opacity duration-200"
-                                    />
-                                </div>
                             </div>
                         </div>
                     </div>
-                </div>
-                <div v-else class="text-center py-8 text-base-content/60">
-                    <p>{{ t("client.details.no_screenshots") }}</p>
                 </div>
             </div>
         </div>

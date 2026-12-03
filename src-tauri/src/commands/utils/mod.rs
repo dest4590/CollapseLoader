@@ -105,17 +105,13 @@ pub async fn get_api_url() -> Result<String, String> {
 }
 
 #[tauri::command]
-pub async fn get_cdn_url() -> Result<String, String> {
-    SERVERS.wait_for_initial_check().await;
-    SERVERS.get_cdn_server_url().map_or_else(
-        || {
-            Ok(CDN_SERVERS
-                .first()
-                .map(|s| s.url.clone())
-                .unwrap_or_default())
-        },
-        Ok,
-    )
+pub fn get_cdn_url() -> Result<String, String> {
+    Ok(SERVERS.get_cdn_server_url().unwrap_or_else(|| {
+        CDN_SERVERS
+            .first()
+            .map(|s| s.url.clone())
+            .unwrap_or_default()
+    }))
 }
 
 // #[tauri::command]

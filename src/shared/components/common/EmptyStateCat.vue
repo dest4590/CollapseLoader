@@ -4,7 +4,7 @@
         role="button"
         tabindex="0"
         :aria-label="label"
-        @click="pet"
+        @click.stop="pet"
         @keydown.enter.prevent="pet"
         @keydown.space.prevent="pet"
     >

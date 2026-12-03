@@ -18,7 +18,7 @@ import ScreenshotViewer from "./ScreenshotViewer.vue";
 import ClientCardActions from "./ClientCardActions.vue";
 import ClientCardDetails from "./ClientCardDetails.vue";
 import { openUrl } from "@tauri-apps/plugin-opener";
-import { invoke } from "@tauri-apps/api/core";
+import { getCdnUrl } from "@services/network/cdnService";
 import { useModal } from "@shared/composables/useModal";
 import { useUser } from "@features/auth/useUser";
 
@@ -300,6 +300,49 @@ const ratingCount = computed(() => {
     return typeof count === "number" ? count : 0;
 });
 
+const loadClientDetails = async (): Promise<void> => {
+    if (clientDetails.value || isLoadingDetails.value) return;
+    if (props.client.meta.is_custom) return;
+
+    isLoadingDetails.value = true;
+
+    try {
+        const clientName = props.client.filename
+            ? (props.client.filename
+                  .split("/")
+                  .pop()
+                  ?.replace(/\.jar$/i, "") ?? props.client.name)
+            : props.client.name;
+
+        const cdnBase = await getCdnUrl();
+        const base = cdnBase.endsWith("/") ? cdnBase : cdnBase + "/";
+
+        const screenshotUrls: string[] = [];
+        for (let i = 1; i <= 10; i++) {
+            screenshotUrls.push(`${base}photoclient/${clientName}/${i}.png`);
+        }
+
+        clientDetails.value = {
+            source_link: "",
+            screenshot_urls: screenshotUrls,
+            created_at: props.client.meta?.created_at ?? "",
+            rating_avg: props.client.rating_avg ?? null,
+            rating_count: props.client.rating_count ?? 0,
+        };
+    } catch (error) {
+        console.error("Failed to build client details:", error);
+        clientDetails.value = {
+            source_link: "",
+            screenshot_urls: [],
+            created_at: "",
+            rating_avg: props.client.rating_avg ?? null,
+            rating_count: props.client.rating_count ?? 0,
+        };
+    } finally {
+        isLoadingDetails.value = false;
+    }
+};
+
 const expandCard = async () => {
     const card = cardRef.value;
     if (!card || isAnimating.value || isCollapsing.value || inTransition.value)
@@ -313,49 +356,7 @@ const expandCard = async () => {
     isAnimating.value = true;
 
     if (!clientDetails.value && !isLoadingDetails.value) {
-        isLoadingDetails.value = true;
-        try {
-            const clientName = props.client.filename
-                ? (props.client.filename
-                      .split("/")
-                      .pop()
-                      ?.replace(/\.jar$/i, "") ?? props.client.name)
-                : props.client.name;
-
-            const cdnBase = await invoke<string>("get_cdn_url");
-            const base = cdnBase.endsWith("/") ? cdnBase : cdnBase + "/";
-
-            clientDetails.value = {
-                source_link: "",
-                screenshot_urls: [],
-                created_at: props.client.meta?.created_at ?? "",
-                rating_avg: props.client.rating_avg ?? null,
-                rating_count: props.client.rating_count ?? 0,
-            };
-
-            const screenshotUrls: string[] = [];
-            for (let i = 1; i <= 10; i++) {
-                screenshotUrls.push(
-                    `${base}photoclient/${clientName}/${i}.png`
-                );
-            }
-
-            clientDetails.value = {
-                ...clientDetails.value!,
-                screenshot_urls: screenshotUrls,
-            };
-        } catch (error) {
-            console.error("Failed to build client details:", error);
-            clientDetails.value = {
-                source_link: "",
-                screenshot_urls: [],
-                created_at: "",
-                rating_avg: props.client.rating_avg ?? null,
-                rating_count: props.client.rating_count ?? 0,
-            };
-        } finally {
-            isLoadingDetails.value = false;
-        }
+        void loadClientDetails();
     }
 
     const rect = card.getBoundingClientRect();
@@ -437,6 +438,9 @@ const expandCard = async () => {
         onComplete: () => {
             isExpanded.value = true;
             isAnimating.value = false;
+            if (detailsContainer) {
+                detailsContainer.style.maxHeight = "none";
+            }
         },
     });
 
@@ -455,7 +459,7 @@ const expandCard = async () => {
     tl.to(
         card,
         {
-            duration: 0.5,
+            duration: 0.38,
             top: centerY - offsetY,
             left: centerX - offsetX,
             width: modalWidth,
@@ -473,7 +477,7 @@ const expandCard = async () => {
             {
                 opacity: 1,
                 maxHeight: () => detailsContainer.scrollHeight + "px",
-                duration: 0.4,
+                duration: 0.3,
                 ease: "power2.out",
             },
             "-=0.3"
@@ -739,6 +743,7 @@ onBeforeUnmount(() => {
             'transition-all duration-200 ease-out hover:shadow-xl': !isExpanded,
         }"
         :data-client-id="client.id"
+        @mouseenter="loadClientDetails"
         @contextmenu="handleShowContextMenu"
         @click="handleCardClick"
     >

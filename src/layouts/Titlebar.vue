@@ -3,6 +3,7 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { invoke } from "@tauri-apps/api/core";
 import { ref, onMounted, onUnmounted, computed } from "vue";
 import { Minus, Square, X } from "@lucide/vue";
+import { getCdnUrl } from "@services/network/cdnService";
 import { useI18n } from "vue-i18n";
 
 const { t } = useI18n();
@@ -69,7 +70,7 @@ const fetchVersion = async () => {
         apiUrl.value = "";
     }
     try {
-        const c = await invoke("get_cdn_url");
+        const c = await getCdnUrl();
         cdnUrl.value = typeof c === "string" ? c : String(c);
         // eslint-disable-next-line @typescript-eslint/no-unused-vars
     } catch (e) {
@@ -179,8 +180,12 @@ onUnmounted(() => {
             <button
                 class="titlebar-btn tooltip tooltip-bottom titlebar-control-tooltip"
                 @click="maximize"
-                :data-tip="t(isMaximized ? 'common.restore' : 'common.maximize')"
-                :aria-label="t(isMaximized ? 'common.restore' : 'common.maximize')"
+                :data-tip="
+                    t(isMaximized ? 'common.restore' : 'common.maximize')
+                "
+                :aria-label="
+                    t(isMaximized ? 'common.restore' : 'common.maximize')
+                "
             >
                 <Square :size="12" :stroke-width="2.5" />
             </button>
