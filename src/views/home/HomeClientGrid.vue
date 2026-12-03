@@ -5,12 +5,11 @@ import ClientCard from "@features/clients/components/ClientCard.vue";
 defineProps<{
     filteredClients: Client[];
     playClientSlideAnim: boolean;
-    isCtrlPressed: boolean;
-    expandedClientId: number | null;
+    isMultiSelectMode: boolean;
+    canExpand: () => boolean;
     requirementsInProgress: boolean;
     isAnyClientDownloading: boolean;
     hashVerifyingClients: Set<number>;
-    isAnyCardExpanded: boolean;
     isShiftHeld: boolean;
     installationStatus: Map<string, InstallProgress>;
     selectedClientsSize: number;
@@ -50,7 +49,7 @@ const handleShowUserProfile = (userId: number) =>
     <div
         class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 relative overflow-hidden"
         :class="{
-            'multi-select-mode': isCtrlPressed && expandedClientId === null,
+            'multi-select-mode': isMultiSelectMode,
         }"
         :style="{ paddingBottom: selectedClientsSize > 0 ? '80px' : '0px' }"
     >
@@ -78,9 +77,9 @@ const handleShowUserProfile = (userId: number) =>
                 :isAnyClientDownloading="isAnyClientDownloading"
                 :isFavorite="isClientFavorite(client.id)"
                 :isSelected="isClientSelected(client.id)"
-                :isMultiSelectMode="isCtrlPressed && expandedClientId === null"
+                :isMultiSelectMode="isMultiSelectMode"
                 :isHashVerifying="hashVerifyingClients.has(client.id)"
-                :isAnyCardExpanded="isAnyCardExpanded"
+                :canExpand="canExpand"
                 :isShiftHeld="isShiftHeld"
                 @launch="handleLaunch"
                 @download="handleDownload"

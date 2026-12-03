@@ -37,7 +37,7 @@ const props = defineProps<{
     isSelected?: boolean;
     isMultiSelectMode?: boolean;
     isHashVerifying?: boolean;
-    isAnyCardExpanded?: boolean;
+    canExpand?: () => boolean;
     class?: string;
     style?: string | Record<string, any>;
 }>();
@@ -347,17 +347,13 @@ const expandCard = async () => {
     const card = cardRef.value;
     if (!card || isAnimating.value || isCollapsing.value || inTransition.value)
         return;
-    if (props.isAnyCardExpanded) return;
+    if (props.canExpand && !props.canExpand()) return;
     if (props.client.meta.is_custom) return;
 
     if (expansionLock) return;
     expansionLock = true;
 
     isAnimating.value = true;
-
-    if (!clientDetails.value && !isLoadingDetails.value) {
-        void loadClientDetails();
-    }
 
     const rect = card.getBoundingClientRect();
     const viewportWidth = window.innerWidth;
@@ -440,6 +436,9 @@ const expandCard = async () => {
             isAnimating.value = false;
             if (detailsContainer) {
                 detailsContainer.style.maxHeight = "none";
+            }
+            if (!clientDetails.value && !isLoadingDetails.value) {
+                void loadClientDetails();
             }
         },
     });
@@ -740,10 +739,10 @@ onBeforeUnmount(() => {
             'cursor-pointer': isMultiSelectMode || !isAnimating,
             'hover:border-primary/30': isMultiSelectMode && !isSelected,
             'hover:bg-primary/10': isMultiSelectMode && !isSelected,
-            'transition-all duration-200 ease-out hover:shadow-xl': !isExpanded,
+            'transition-all duration-200 ease-out hover:shadow-xl':
+                !isExpanded && !isAnimating,
         }"
         :data-client-id="client.id"
-        @mouseenter="loadClientDetails"
         @contextmenu="handleShowContextMenu"
         @click="handleCardClick"
     >

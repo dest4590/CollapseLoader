@@ -134,9 +134,7 @@ try {
     console.error("Failed to read client sort key from localStorage:", e);
 }
 
-const clientSortKey = ref<
-    "name" | "newest" | "version"
->(initialSortKey);
+const clientSortKey = ref<"name" | "newest" | "version">(initialSortKey);
 
 let initialSortOrder: "asc" | "desc" = "desc";
 try {
@@ -309,9 +307,7 @@ const visibilityHandler = () => {
 };
 const expandedClientId = ref<number | null>(null);
 
-const isAnyCardExpanded = computed(() => {
-    return expandedClientId.value !== null;
-});
+const canExpandCard = () => expandedClientId.value === null;
 
 const handleLaunchClick = (client: Client) => {
     if (client.meta.is_custom) {
@@ -837,7 +833,14 @@ const checkRunningStatus = async () => {
             }
         }
 
-        runningClients.value = currentRunning;
+        const unchanged =
+            currentRunning.length === runningClients.value.length &&
+            currentRunning.every(
+                (id, index) => id === runningClients.value[index]
+            );
+        if (!unchanged) {
+            runningClients.value = currentRunning;
+        }
     } catch (err) {
         console.error("Error checking running status:", err);
     }
@@ -1777,12 +1780,11 @@ onBeforeUnmount(() => {
     <HomeClientGrid
         :filtered-clients="filteredClients"
         :play-client-slide-anim="playClientSlideAnim"
-        :is-ctrl-pressed="isCtrlPressed"
-        :expanded-client-id="expandedClientId"
+        :is-multi-select-mode="isCtrlPressed"
+        :can-expand="canExpandCard"
         :requirements-in-progress="requirementsInProgress"
         :is-any-client-downloading="isAnyClientDownloading"
         :hash-verifying-clients="hashVerifyingClients"
-        :is-any-card-expanded="isAnyCardExpanded"
         :is-shift-held="isShiftHeld"
         :installation-status="installationStatus"
         :selected-clients-size="selectedClients.size"
