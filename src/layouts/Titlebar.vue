@@ -33,6 +33,16 @@ const commitMessage = ref("");
 const apiUrl = ref("");
 const cdnUrl = ref("");
 const isVisible = ref(false);
+const showNewYearHat = ref(false);
+let newYearTimer: number | null = null;
+
+const updateNewYearPeriod = () => {
+    const now = new Date();
+    const month = now.getMonth();
+    const day = now.getDate();
+    showNewYearHat.value =
+        (month === 11 && day >= 1) || (month === 0 && day <= 4);
+};
 
 const tooltipContent = computed(() => {
     const lines: string[] = [];
@@ -82,6 +92,8 @@ let resizeUnlisten: any;
 onMounted(() => {
     fetchVersion();
     checkMax();
+    updateNewYearPeriod();
+    newYearTimer = window.setInterval(updateNewYearPeriod, 30 * 60 * 1000);
     resizeUnlisten = appWindow.listen("tauri://resize", checkMax);
     setTimeout(() => {
         isVisible.value = true;
@@ -89,6 +101,10 @@ onMounted(() => {
 });
 
 onUnmounted(() => {
+    if (newYearTimer !== null) {
+        window.clearInterval(newYearTimer);
+        newYearTimer = null;
+    }
     if (resizeUnlisten && typeof resizeUnlisten.then === "function") {
         resizeUnlisten.then((un: () => void) => un());
     }
@@ -109,7 +125,7 @@ onUnmounted(() => {
         >
             <span
                 data-tauri-drag-region
-                class="flex overflow-hidden"
+                class="flex overflow-visible"
                 :class="[
                     'text-[14px] font-bold tracking-tight text-base-content/80 cursor-default px-0.5',
                     'transition-all duration-1000 delay-200 ease-out',
@@ -123,12 +139,44 @@ onUnmounted(() => {
                     :key="index"
                     :style="{ transitionDelay: `${200 + index * 50}ms` }"
                     :class="[
-                        'inline-block transition-all duration-500 ease-out',
+                        'inline-block relative transition-all duration-500 ease-out',
                         isVisible
                             ? 'opacity-100 translate-y-0'
                             : 'opacity-0 -translate-y-2',
                     ]"
                 >
+                    <span
+                        v-if="index === 0 && showNewYearHat"
+                        class="ng-hat pointer-events-none"
+                        aria-hidden="true"
+                    >
+                        <svg viewBox="0 0 24 24" fill="none">
+                            <g transform="translate(24 0) scale(-1 1)">
+                                <path
+                                    d="M4 15C4.6 10.2 8.4 5.9 14.2 4.2c1.8-.5 3.6-.5 5.2.4-.6 1.2-.9 2.5-1.2 3.8-.8 3.4-3.6 6-7 6.7-2.4.5-4.9.5-7.2-.1Z"
+                                    fill="#d93036"
+                                    stroke="#ffffff"
+                                    stroke-width="0.9"
+                                    stroke-linejoin="round"
+                                />
+                                <path
+                                    d="M3.3 15.1c3.6-1.5 9.9-1.6 13.6.1l-.4 2.1c-3.6-1.6-9.6-1.5-12.9.1Z"
+                                    fill="#f7f7f7"
+                                    stroke="#ffffff"
+                                    stroke-width="0.8"
+                                    stroke-linejoin="round"
+                                />
+                                <circle
+                                    cx="19.4"
+                                    cy="4.3"
+                                    r="2.4"
+                                    fill="#f7f7f7"
+                                    stroke="#ffffff"
+                                    stroke-width="0.8"
+                                />
+                            </g>
+                        </svg>
+                    </span>
                     {{ char }}
                 </span>
             </span>
@@ -287,6 +335,15 @@ onUnmounted(() => {
 .titlebar-close:hover {
     background-color: rgba(220, 38, 38, 0.08);
     color: rgba(220, 38, 38, 0.95);
+}
+
+.ng-hat {
+    position: absolute;
+    left: calc(50% - 8px);
+    top: -5px;
+    width: 16px;
+    height: 16px;
+    filter: drop-shadow(0 1px 1px rgba(2, 6, 23, 0.35));
 }
 
 @media (prefers-reduced-motion: reduce) {
