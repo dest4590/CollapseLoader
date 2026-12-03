@@ -15,6 +15,7 @@ import HomeTopBar from "@/views/home/HomeTopBar.vue";
 import HomeClientGrid from "@/views/home/HomeClientGrid.vue";
 import HomeSelectionBar from "@/views/home/HomeSelectionBar.vue";
 import ChatPanel from "@features/chat/components/ChatPanel.vue";
+import SleepingCat from "@shared/components/common/SleepingCat.vue";
 import ModsManagerModal from "@features/clients/modals/ModsManagerModal.vue";
 import ClientRamUsageModal from "@features/clients/modals/ClientRamUsageModal.vue";
 import { useToast } from "@shared/composables/useToast";
@@ -1746,8 +1747,11 @@ onBeforeUnmount(() => {
         v-if="filteredClients.length === 0 && !error && clientsLoaded"
         class="text-center py-10 text-base-content/70 animate-fadeIn flex flex-col items-center"
     >
-        <div class="text-lg font-semibold mb-2">{{ t("home.no_clients") }}</div>
-        <div class="text-sm mb-4">{{ t("home.adjust_search") }}</div>
+        <SleepingCat
+            class="w-56 h-auto mb-4 text-base-content/75"
+            :label="t('home.no_clients')"
+        />
+        <div class="text-lg font-semibold mb-4">{{ t("home.no_clients") }}</div>
         <button
             v-if="
                 searchQuery ||
