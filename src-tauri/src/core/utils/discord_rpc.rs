@@ -5,7 +5,6 @@ use discord_rich_presence::{activity, DiscordIpc, DiscordIpcClient};
 use std::sync::LazyLock;
 
 use crate::core::storage::settings::SETTINGS;
-use crate::core::utils::globals::CODENAME;
 use crate::{log_debug, log_error, log_warn};
 
 const DISCORD_APP_ID: &str = "1225803664204234772";
@@ -70,20 +69,27 @@ pub fn update_activity(details: String, state: String) -> Result<(), String> {
         }
     };
 
-    let large_text = format!(
-        "Version {env} ({codename})",
-        env = env!("CARGO_PKG_VERSION"),
-        codename = CODENAME
-    );
+    let version = env!("CARGO_PKG_VERSION");
+    let version_label = if cfg!(debug_assertions) {
+        format!("CollapseLoader Dev {version}")
+    } else {
+        format!("CollapseLoader {version}")
+    };
+
+    let activity_state = if state.is_empty() {
+        details.clone()
+    } else {
+        format!("{details} • {state}")
+    };
 
     let assets = activity::Assets::new()
         .large_image("https://i.imgur.com/ZpWg110.gif")
-        .large_text(&large_text);
+        .large_text(&version_label);
 
     #[allow(clippy::cast_possible_wrap)]
     let activity = activity::Activity::new()
-        .details(&details)
-        .state(&state)
+        .details(&version_label)
+        .state(&activity_state)
         .assets(assets)
         .timestamps(activity::Timestamps::new().start(start_time as i64));
 
